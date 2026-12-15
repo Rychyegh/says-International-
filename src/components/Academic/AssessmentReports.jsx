@@ -1,3 +1,4 @@
+import SubjectReports from './SubjectReports';
 import TerminalReportRemarks from './TerminalReportRemarks';
 import { mergeApprovedRemarks } from '../../lib/terminalReportRemarks';
 import React, { useEffect, useRef, useState } from 'react';
@@ -12,6 +13,13 @@ import './AssessmentReports.css';
 
 const unique = values => [...new Set(values.filter(Boolean))];
 export default function AssessmentReports({ title }) {
+  if (/subject based assessment/i.test(title)) {
+    return <SubjectReports key={title} consolidated={/consolidated/i.test(title)} />;
+  }
+  return <TerminalReports title={title} />;
+}
+
+function TerminalReports({ title }) {
   const { onboardedStudents = [], academicSettings = {}, classLevels = [], subjects = [], results = [] } = usePortalData();
   const [scope, setScope] = useState({ academic_year:academicSettings.academicYear || '', term:academicSettings.academicTerm || '', class_level:'', student_id:'', subject:'' });
   const [report, setReport] = useState(null), [error,setError] = useState(''), [busy,setBusy] = useState(false);

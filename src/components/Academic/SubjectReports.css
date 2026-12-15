@@ -1,0 +1,101 @@
+.subject-dialog,
+.subject-dialog .assessment-report-fields,
+.subject-dialog label {
+  min-width: 0;
+  max-width: 100%;
+}
+.subject-scroll {
+  overflow: auto;
+  border: 1px solid #dce4e8;
+  border-radius: 8px;
+}
+.subject-scroll .subject-sheet {
+  padding: 18px;
+  box-sizing: border-box;
+  min-width: 680px;
+}
+.subject-scroll .detail-sheet {
+  min-width: 1210px;
+}
+.subject-sheet {
+  font-family: Arial, sans-serif;
+  color: #163345;
+  background: white;
+}
+.subject-sheet h3 {
+  font-size: 17px;
+  margin: 16px 0 4px;
+}
+.subject-sheet p {
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+.subject-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.subject-sheet table :is(td, th) {
+  border: 1px solid #c8d5db;
+  padding: 9px 5px;
+  text-align: right;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.35;
+}
+.subject-sheet thead th,
+.subject-sheet tfoot tr {
+  background: #e5f3ef;
+  color: #104f40;
+  font-weight: bold;
+}
+.subject-sheet tbody tr:nth-child(even) {
+  background: #f5f8fa;
+}
+.subject-sheet table tr > :first-child,
+.detail-sheet tr > :is(:nth-child(-n + 4), :last-child) {
+  text-align: left;
+}
+.detail-sheet tr > :is(:nth-child(2), :nth-child(3), :last-child) {
+  width: 11%;
+}
+.detail-sheet tr > :is(:first-child, :nth-child(4)) {
+  width: 8%;
+}
+.summary-sheet thead th:first-child {
+  width: 28%;
+}
+.summary-sheet tfoot {
+  display: table-row-group;
+}
+@page subjectReport {
+  size: A4 landscape;
+  margin: 10mm;
+}
+@media print {
+  .accounting-print article.subject-sheet {
+    page: subjectReport;
+    padding: 0;
+    print-color-adjust: exact;
+  }
+  .accounting-print .subject-sheet table {
+    font-size: 9pt;
+  }
+  .accounting-print .detail-sheet table {
+    font-size: 8pt;
+  }
+  .accounting-print .subject-sheet table :is(td, th) {
+    padding: 5px 3px;
+  }
+  .subject-sheet thead {
+    display: table-header-group;
+  }
+  .subject-sheet tr {
+    break-inside: avoid;
+  }
+  body.accounting-printing:has(.subject-sheet) > .accounting-print:not(:has(.subject-sheet)) {
+    display: none !important;
+  }
+}
