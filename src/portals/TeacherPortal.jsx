@@ -1,3 +1,4 @@
+import Payroll from '../components/Payroll/Payroll';
 import { teacherDashboardRows } from '../lib/teacherDashboardRecords';
 import { attendanceRows } from '../lib/attendanceRecords';
 import { reportClass } from '../lib/terminalReportRecords';
@@ -356,6 +357,11 @@ export default function TeacherPortal() {
               {item.badge && <span className="sidebar-item__badge" style={{ background: TEACHER_GREEN, color: '#fff' }}>{item.badge}</span>}
             </button>
           ))}
+          <button className={`sidebar-item${activeNav === 'My Payslips' ? ' active' : ''}`}
+            style={activeNav === 'My Payslips' ? { background: TEACHER_GREEN } : {}}
+            onClick={() => setActiveNav('My Payslips')}>
+            <span className="sidebar-item__icon"><FileText size={15}/></span>My Payslips
+          </button>
           <button className={`sidebar-item${activeNav === 'Contacts' ? ' active' : ''}`}
             style={activeNav === 'Contacts' ? { background: TEACHER_GREEN } : {}}
             onClick={() => setActiveNav('Contacts')}>
@@ -593,6 +599,7 @@ export default function TeacherPortal() {
           {activeNav === 'Admissions' && isClassTeacher && <AdmissionsRegister />}
           {activeNav === 'Assignments' && <StaffAssignments />}
           {activeNav === 'Academic Calendar' && isClassTeacher && <StaffCalendar />}
+          {activeNav === 'My Payslips' && <Payroll self />}
           {activeNav === 'Contacts' && <ContactDirectory />}
           {activeNav === 'Reports' && !isClassTeacher && <TeacherReports />}
           {isClassTeacher && ['Reports', 'Terminal Report Cards'].includes(activeNav) && (
@@ -600,7 +607,7 @@ export default function TeacherPortal() {
           )}
 
           {/* ── OTHER VIEWS placeholder ── */}
-          {!['Dashboard', 'Transport', 'Score Sheet [Entry]', 'Students', 'Exam Registration', 'Admissions', 'Assignments', 'Schedule', 'Academic Calendar', 'Grades', 'Messages', 'Contacts', 'Reports', 'Terminal Report Cards', 'Operations', 'Settings'].includes(activeNav) && (
+          {!['Dashboard', 'Transport', 'Score Sheet [Entry]', 'Students', 'Exam Registration', 'Admissions', 'Assignments', 'Schedule', 'Academic Calendar', 'Grades', 'Messages', 'Contacts', 'My Payslips', 'Reports', 'Terminal Report Cards', 'Operations', 'Settings'].includes(activeNav) && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 400, gap: 12 }}>
               <div style={{ fontSize: 48 }}>🚧</div>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: 'var(--gray-700)' }}>{activeNav} — Coming Soon</h2>

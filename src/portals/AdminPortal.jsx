@@ -1,3 +1,4 @@
+import Payroll from '../components/Payroll/Payroll';
 import TeacherSubjectAssignment from '../components/Academic/TeacherSubjectAssignment';
 import AssessmentReports from '../components/Academic/AssessmentReports';
 import { csvExport } from '../lib/accountingRules.js';
@@ -44,6 +45,7 @@ const NAV = [
   { icon: <FileText size={15} />, label: 'Applications & Forms', badge: null },
   { icon: <Users size={15} />, label: 'Student Roster', badge: null },
   { icon: <School size={15} />, label: 'Classes & Staff', badge: null },
+  { icon: <CreditCard size={15} />, label: 'Payroll Management', badge: null },
   { icon: <GraduationCap size={15} />, label: 'Academics', badge: null },
   { icon: <CreditCard size={15} />, label: 'Card Issuance & Smart Identity', badge: null },
   { icon: <Radio size={15} />, label: 'Attendance & SMS Control', badge: null },
@@ -1012,6 +1014,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
             }
             if (adminRole === 'sub_admin') {
               const restrictedForSubAdmin = [
+                'Payroll Management',
                 'Pre-Audit & Approve PV',
                 'Pay PV',
                 'Pay PV (Disbursement)',
@@ -1225,6 +1228,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           )}
 
           {adminRole === 'sub_admin' && [
+            'Payroll Management',
             'UAC',
             'User Access Control',
             'Pre-Audit & Approve PV',
@@ -3080,6 +3084,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           )}
 
           {/* ── CLASSES & STAFF ── */}
+          {adminRole === 'head_admin' && activeNav === 'Payroll Management' && <Payroll />}
           {activeNav === 'Classes & Staff' && (
             <div className="animate-fade-up">
               <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>

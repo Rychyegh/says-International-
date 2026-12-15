@@ -261,14 +261,14 @@ export const SEARCH_CATALOG = [
   },
   {
     id: 'acc-payroll',
-    title: 'Staff Payroll & Employee Banking Records',
+    title: 'Payroll Management',
     portal: 'accountant',
     portalLabel: 'Accounts Portal',
     portalColor: '#0f3a4b',
-    nav: 'Accountant Messages & Memos',
+    nav: 'Payroll Management',
     category: 'Finance',
     icon: 'Briefcase',
-    description: 'View staff payroll records, employee banking information, SSNIT numbers, and salary disbursements.',
+    description: 'Prepare payroll, record payments and print reports and payslips.',
     keywords: ['payroll', 'salary', 'staff banking', 'employee records', 'ssnit', 'wages', 'staff salary']
   },
   {
