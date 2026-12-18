@@ -1,3 +1,4 @@
+import { scoreSubjects } from '../lib/scoreScope';
 import Payroll from '../components/Payroll/Payroll';
 import { teacherDashboardRows } from '../lib/teacherDashboardRecords';
 import { attendanceRows } from '../lib/attendanceRecords';
@@ -26,7 +27,7 @@ import { AdmissionsRegister } from '../components/Onboarding/Onboarding';
 import AttendanceControlTable from '../components/Attendance/AttendanceControlTable';
 import ScoreSheetEntryForm from '../components/ScoreSheet/ScoreSheetEntryForm';
 import { api, getAuthUser, getUserFullName, setAuthUser, enrichTeacherSession, isClassTeacherAccount } from '../services/api';
-import { usePortalData, resultsForStudent, hasRecordedClassScore, hasRecordedExamScore, MISSING_SCORE, findTeachingAssignment, classLabelsMatch } from '../data/PortalStore';
+import { usePortalData, resultsForStudent, hasRecordedClassScore, hasRecordedExamScore, MISSING_SCORE, classLabelsMatch } from '../data/PortalStore';
 
 const TEACHER_GREEN = '#204d2d';
 const TEACHER_LIGHT = '#edf8f0';
@@ -168,15 +169,8 @@ export default function TeacherPortal() {
   const staffId = authUser?.staffId || authUser?.staff_id || classDashboard?.teacher?.staffId || '';
   const teacherLabel = getUserFullName(authUser) || classDashboard?.teacher?.fullName || '';
   const classLabel = classDashboard?.teacher?.classAssigned || authUser?.classAssigned || authUser?.class_assigned || '';
-  const myAssignment = findTeachingAssignment(store?.teachingAssignments || [], {
-    staffId,
-    email: authUser?.email,
-    name: teacherLabel,
-    fullName: teacherLabel,
-  });
   const assignedClasses = teacherAssignedClasses({user:authUser,assignments:store?.teachingAssignments || [],directory:store?.teacherDirectory || [],primaryClass:classLabel});
   const reportStudents = onboardedStudents.filter(student=>assignedClasses.some(cls=>studentInAssignedClass(student,cls)));
-  const assignedSubjects = myAssignment?.subjects || [];
 
   useEffect(() => {
     if (!isClassTeacher) return undefined;
@@ -232,6 +226,9 @@ export default function TeacherPortal() {
   const dashboardClassesKey=JSON.stringify(assignedClasses);
   const dashboardYear=store?.academicSettings?.academicYear || '';
   const dashboardTerm=store?.academicSettings?.academicTerm || '';
+  const assignedSubjects = [...new Set(assignedClasses.flatMap(classLevel =>
+    scoreSubjects(store, authUser, { requireRegistration: true, classLevel, year: dashboardYear, term: dashboardTerm })
+  ))];
   useEffect(()=>{
     if(activeNav!=='Dashboard' || !isClassTeacher || !assignedClasses.length || !dashboardYear || !dashboardTerm || !store?.lastSyncedAt || store?.showingCachedData) return;
     if(store?.syncErrors?.settingsRes) {setDashboardAttendance([]);setDashboardAttendanceError('Attendance cannot be loaded until the current academic period settings are available.');return;}
@@ -307,7 +304,7 @@ export default function TeacherPortal() {
     ? 'No recorded scores'
     : (averageScoreDelta == null ? 'From recorded results' : `${Number(averageScoreDelta) >= 0 ? '+' : ''}${averageScoreDelta}% vs last`);
   const subjectRows = classDashboard?.subjects?.length
-    ? classDashboard.subjects.map((row, index) => ({
+    ? classDashboard.subjects.filter(row => assignedSubjects.includes(row.subject)).map((row, index) => ({
       subject: row.subject,
       pct: row.pct,
       color: SUBJECT_COLORS[index % SUBJECT_COLORS.length],
@@ -555,7 +552,8 @@ export default function TeacherPortal() {
                 </p>
               </div>
               <ScoreSheetEntryForm
-                students={onboardedStudents}
+                requireRegistration
+                students={reportStudents}
                 initialTarget={scoreSheetTarget}
                 onViewTestRoll={(target) => {
                   setGradesTarget(target);
@@ -568,17 +566,6 @@ export default function TeacherPortal() {
           {activeNav === 'Schedule' && <LecturerSchedule />}
           {activeNav === 'Grades' && (
             <div className="animate-fade-up">
-              <div style={{ marginBottom: 16, display: 'flex', gap: 10 }}>
-                <button
-                  onClick={() => {
-                    setScoreSheetTarget(null);
-                    setActiveNav('Score Sheet [Entry]');
-                  }}
-                  style={{ padding: '8px 16px', background: TEACHER_GREEN, color: '#fff', border: 'none', borderRadius: 6, fontWeight: 800, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  📝 Open Score Sheet [Entry] Form
-                </button>
-              </div>
               <LecturerGrades
                 assignedClasses={assignedClasses}
                 initialTarget={gradesTarget}

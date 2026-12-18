@@ -11,10 +11,13 @@ let sheets=[],submissions=0,approvals=0,lastScope,deny=false;
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/api/**', async route=>{
  const req=route.request(),url=new URL(req.url()),path=url.pathname.replace('/api/v1','');let status=200,data=[];
+ if(path==='/academic/catalog/subjects')data=['Numeracy'];
+ if(path==='/exams/registrations')data=[studentId,secondId].map(student_id=>({student_id,class_level:'Nursery 1',term:'Term 1',academic_year:'2026/2027',subjects:['Numeracy']}));
  if(path==='/students') data=[student,{...student,id:secondId,student_id_code:'TEST-002',full_name:'Test Learner Two'}];
  if(path==='/academic/settings') data={academicYear:'2026/2027',academicTerm:'Term 1',classTestWeight:50,examWeight:50};
  if(path==='/academic/assessment-reports') {lastScope=Object.fromEntries(url.searchParams);data=deny?{detail:'Not assigned to this class'}:{reports:[]};status=deny?403:200;}
  if(path==='/sims/score-sheets')data=sheets;
+   if(req.method()==='GET' && path.startsWith('/sims/score-sheets/'))data=sheets.find(row=>row.id===path.split('/').pop());
  if(path==='/sims/score-sheets/entry' && req.method()==='POST') {
    submissions++;const body=req.postDataJSON(),score=body.scores[0];
    const saved={...body,...score,id:`score-${submissions}`,class_score:40,exam_score:42,exam_score_converted:42,raw_class_score:80,raw_exam_score:84,total_score:82,status:'Pending Approval'};
@@ -49,6 +52,7 @@ try {
  await page.getByRole('button',{name:'Next',exact:true}).click();
  await paper.getByText('Student name: Test Learner Two',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Previous',exact:true}).click();
+ assert.ok(!('student_id' in lastScope));
  assert.equal(lastScope.class_level,'Nursery 1');assert.equal(lastScope.sub_class,'Nursery 1A');assert.equal(lastScope.report_type,'class');
  await paper.getByRole('cell',{name:'Numeracy',exact:true}).waitFor();
  await paper.getByRole('cell',{name:'82',exact:true}).first().waitFor();

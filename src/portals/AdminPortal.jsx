@@ -1,3 +1,4 @@
+import { canApproveScore } from '../lib/scoreScope';
 import Payroll from '../components/Payroll/Payroll';
 import TeacherSubjectAssignment from '../components/Academic/TeacherSubjectAssignment';
 import AssessmentReports from '../components/Academic/AssessmentReports';
@@ -249,11 +250,11 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
 
   // Uploaded exam scores awaiting Head Admin / Sub-Admin sign-off
   const pendingResultsCount = useMemo(() => {
-    return (results || []).filter(r => r.status === 'Pending Approval').length;
+    return (results || []).filter(canApproveScore).length;
   }, [results]);
 
   const examPendingResults = useMemo(() => {
-    return (results || []).filter((r) => r.status === 'Pending Approval' || r.status === 'Declined').map(result => {
+    return (results || []).filter(r => canApproveScore(r) || r.status === 'Declined').map(result => {
       const key = String(result.studentId || result.student_id || '').trim().toLowerCase();
       const student = key ? (onboardedStudents || []).find(row => [row.id, row.studentId, row.studentUuid, row.student_uuid, row.student_code].filter(Boolean).some(value => String(value).trim().toLowerCase() === key)) : null;
       const authorKey = typeof result.teacherId === 'string' ? result.teacherId.toLowerCase().trim() : '';
@@ -2757,7 +2758,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                     <FileCheck size={18} /> Uploaded Scores — Approval Board
                   </h2>
                   <span className="status-pill status-pill--info">
-                    {(results || []).filter(r => r.status === 'Pending Approval').length} Pending Review
+                    {(results || []).filter(canApproveScore).length} Pending Review
                   </span>
                 </div>
 
@@ -2794,11 +2795,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                           <td><span style={{ fontWeight: 800 }}>{r.score != null && r.hasExamScore !== false ? `${r.score}%` : MISSING_SCORE}</span></td>
                           <td><span className="status-pill status-pill--success">{r.grade || MISSING_SCORE}</span></td>
                           <td>
-                            {r.status === 'Approved' ? (
-                              <span style={{ padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 800, background: '#dcfce7', color: '#166534' }}>
-                                🟢 Approved{r.approvedBy ? ` by ${r.approvedBy}` : ''} & Published
-                              </span>
-                            ) : r.status === 'Declined' ? (
+                            {r.status === 'Declined' ? (
                               <div>
                                 <span style={{ padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 800, background: '#fee2e2', color: '#dc2626' }}>
                                   🔴 Declined with Red Error Note
@@ -2816,9 +2813,9 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                             )}
                           </td>
                           <td style={{ textAlign: 'right' }}>
-                            {r.status === 'Approved' ? (
+                            {!canApproveScore(r) ? (
                               <span style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic' }}>
-                                No action needed
+                                Awaiting teacher correction and resubmission
                               </span>
                             ) : (
                               <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>

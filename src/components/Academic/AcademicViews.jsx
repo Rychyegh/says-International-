@@ -1,5 +1,5 @@
 import { findGradeEntry, gradeMarks, gradeRollStats } from '../../lib/gradeRoll';
-import { catalogNames } from '../../lib/catalogNames';
+import { scoreSubjects, isPublished, registeredForSubject } from '../../lib/scoreScope';
 import { teacherAssignedClasses, studentInAssignedClass } from '../../lib/teacherClassAssignments';
 import { reportClass } from '../../lib/terminalReportRecords';
 import ViewportModal from '../Modal/ViewportModal';
@@ -40,21 +40,9 @@ export const SCHOOL_CLASSES = [
   'Creche'
 ];
 
-export const SCHOOL_SUBJECTS = [
-  'Mathematics',
-  'English Language',
-  'Integrated Science',
-  'Social Studies',
-  'ICT',
-  'French',
-  'Religious & Moral Education (RME)',
-  'Creative Arts',
-  'Ghanaian Language',
-  'Physical Education'
-];
-
 export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasses: suppliedClasses }) {
-  const { results, publishResult, onboardedStudents, academicSettings, teacherDirectory, timetable, teachingAssignments, subjects = [] } = usePortalData();
+  const store = usePortalData();
+  const { results, publishResult, onboardedStudents, academicSettings, teacherDirectory, timetable, teachingAssignments } = store;
   const authUser = enrichTeacherSession(getAuthUser() || {});
   const lecturerName = getUserFullName(authUser) || authUser?.name || 'Staff';
 
@@ -70,10 +58,12 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
 
   const [selectedClass, setSelectedClass] = useState(() => assignedTarget(initialTarget) || '');
   const [selectedSubClass, setSelectedSubClass] = useState(() => initialTarget?.subClass || 'All');
-  const [selectedSubject, setSelectedSubject] = useState(() => initialTarget?.subject || 'Mathematics');
+  const [requestedSubject, setSelectedSubject] = useState(() => initialTarget?.subject || '');
   const periodTouched=useRef({year:Boolean(initialTarget?.year),term:Boolean(initialTarget?.term)});
   const [selectedTerm, setSelectedTerm] = useState(() => initialTarget?.term || academicSettings?.academicTerm || 'Term 3');
   const [selectedYear, setSelectedYear] = useState(() => initialTarget?.year || academicSettings?.academicYear || '2025/2026');
+  const subjectOptions = scoreSubjects(store, authUser, { requireRegistration: true, classLevel: selectedClass, subClass: selectedSubClass, year: selectedYear, term: selectedTerm });
+  const selectedSubject = subjectOptions.includes(requestedSubject) ? requestedSubject : subjectOptions[0] || '';
   useEffect(()=>{
     if (academicSettings?.academicYear && !periodTouched.current.year) setSelectedYear(academicSettings.academicYear);
     if (academicSettings?.academicTerm && !periodTouched.current.term) setSelectedTerm(academicSettings.academicTerm);
@@ -122,8 +112,11 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
   const studentsInClass = useMemo(() => {
     if (!assignedClasses.includes(selectedClass)) return [];
     return (onboardedStudents || []).filter(s=>studentInAssignedClass(s,selectedClass) &&
-      (selectedSubClass==='All' || studentInAssignedClass(s,selectedSubClass)));
-  }, [onboardedStudents, selectedClass, selectedSubClass, assignedKey]);
+      (selectedSubClass==='All' || studentInAssignedClass(s,selectedSubClass)) &&
+      selectedSubject && registeredForSubject(store.examRegistrations || [], {
+        classLevel: selectedClass, subClass: selectedSubClass, term: selectedTerm, year: selectedYear, subject: selectedSubject
+      }, s));
+  }, [onboardedStudents, selectedClass, selectedSubClass, assignedKey, selectedSubject, selectedTerm, selectedYear, store.examRegistrations]);
 
   // Filter students by search term
   const filteredStudents = useMemo(() => {
@@ -142,7 +135,7 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
       const sid = String(student.studentId || student.id || '').toLowerCase().trim();
       const sname = (student.fullName || student.name || '').toLowerCase().trim();
 
-      const entry = findGradeEntry(resultsForStudent(results || [], student),{subject:selectedSubject,term:selectedTerm,year:selectedYear,classLevel:selectedClass});
+      const entry = selectedSubject && findGradeEntry(resultsForStudent(results || [], student),{subject:selectedSubject,term:selectedTerm,year:selectedYear,classLevel:selectedClass});
       const {hasClass,hasExam,classScore,examScore,totalScore,hasScore}=gradeMarks(entry,academicSettings);
 
       return {
@@ -151,6 +144,7 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
         studentId: student.studentId || student.id || MISSING_SCORE,
         studentName: student.fullName || student.name || 'Student',
         subClass: student.classSection || student.subClass || reportClass(selectedClass).section || 'Not recorded',
+        published: isPublished(entry),
         subject: entry?.subject || selectedSubject,
         hasScore,
         hasClass,
@@ -261,7 +255,7 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
           {onOpenScoreSheet && (
             <button
               type="button"
-              onClick={() => onOpenScoreSheet({ classLevel: reportClass(selectedClass).level, subClass: selectedSubClass !== 'All' ? selectedSubClass : (reportClass(selectedClass).section || undefined), subject: selectedSubject })}
+              disabled={!selectedSubject} onClick={() => onOpenScoreSheet({ year: selectedYear, term: selectedTerm, classLevel: reportClass(selectedClass).level, subClass: selectedSubClass !== 'All' ? selectedSubClass : (reportClass(selectedClass).section || undefined), subject: selectedSubject })}
               style={{
                 padding: '8px 16px',
                 background: '#0f3a4b',
@@ -413,8 +407,8 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
             onChange={(e) => setSelectedSubject(e.target.value)}
             style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: 12, background: '#fff', fontWeight: 800, color: '#0f3a4b' }}
           >
-            <option value="All Subjects">All Subjects</option>
-            {[...new Set([...catalogNames(subjects),...SCHOOL_SUBJECTS,...(results || []).map(r=>r.subject).filter(Boolean)])].map((sub) => (
+            {!selectedSubject && <option value="">No registered subjects</option>}
+            {subjectOptions.map((sub) => (
               <option key={sub} value={sub}>{sub}</option>
             ))}
           </select>
@@ -533,7 +527,7 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
               {studentGradeRows.length === 0 ? (
                 <tr>
                   <td colSpan={12} style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>
-                    No students found in {selectedClass} {selectedSubClass !== 'All' ? `(${selectedSubClass})` : ''}.
+                    {!selectedSubject ? 'No registered subjects for this class and period. Check Exam Registration.' : `No matching learners in ${selectedClass}.`}
                   </td>
                 </tr>
               ) : (
@@ -660,9 +654,9 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
                         {onOpenScoreSheet ? (
                         <button
                             type="button"
-                            onClick={() => onOpenScoreSheet({
+                            disabled={!selectedSubject} onClick={() => onOpenScoreSheet({ year: selectedYear, term: selectedTerm,
                               student: row.student,
-                              studentId: row.studentId,
+                              studentId: row.student.id || row.studentId,
                               studentName: row.studentName,
                               classLevel: reportClass(selectedClass).level,
                               subClass: row.subClass,
@@ -679,9 +673,9 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
                               cursor: 'pointer',
                               whiteSpace: 'nowrap'
                             }}
-                            title={row.hasScore ? 'Edit student scores in score sheet' : 'Enter student scores'}
+                            title={row.published ? 'View published scores' : row.hasScore ? 'Edit student scores in score sheet' : 'Enter student scores'}
                           >
-                            {row.hasScore ? '✏️ Edit Score' : '+ Enter Score'}
+                            {row.published ? 'View Score' : row.hasScore ? '✏️ Edit Score' : '+ Enter Score'}
                         </button>
                     ) : (
                           <span style={{ color: '#94a3b8', fontSize: 10 }}>-</span>

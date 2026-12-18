@@ -24,18 +24,7 @@ import {
 } from 'lucide-react';
 import { CLASS_LEVELS, ALL_SUB_CLASSES, getMappedSubClasses, formatDetailedClass } from '../../data/classStructure';
 
-const DEFAULT_SUBJECTS = [
-  'Mathematics',
-  'English Language',
-  'Integrated Science',
-  'Social Studies',
-  'ICT / Computing',
-  'Religious & Moral Education',
-  'Ghanaian Language (Fante)',
-  'French',
-  'BDT / Pre-Technical Skills',
-  'Physical Education'
-];
+
 
 const EXAM_TYPES = [
   'End-of-Term Final Examination',
@@ -63,7 +52,6 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
     registerClassExams,
     cancelExamRegistration,
     subjects: catalogSubjects,
-    teachingAssignments,
     addSubject: saveSubjectToDb
   } = usePortalData();
 
@@ -91,52 +79,13 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
   const [indivRegFilter, setIndivRegFilter] = useState('All'); // 'All' | 'Not Registered' | 'Registered'
 
   // ── Subject Pool ─────────────────────────────────────────────────────────
-  // Pull subjects from the database (catalog subjects and subjects added/assigned on the staff and classes page)
-  const SUBJECTS_STORAGE_KEY = 'rcis_exam_subjects_pool';
-
-  const loadPersistedSubjects = () => {
-    try {
-      const raw = localStorage.getItem(SUBJECTS_STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        if (Array.isArray(saved) && saved.length > 0) {
-          return saved;
-        }
-      }
-    } catch (e) {}
-    return [];
-  };
-
-  // Dynamically compute subjects pulled directly from DB (classes & staff catalog + teaching assignments)
-  const dbSubjects = React.useMemo(() => {
-    const listFromCatalog = (catalogSubjects || []).map((subject) => String(subject || '').trim()).filter(Boolean);
-    const listFromAssignments = (teachingAssignments || [])
-      .flatMap((t) => (Array.isArray(t?.subjects) ? t.subjects : [t?.subject, t?.department]))
-      .map((s) => String(s || '').trim())
-      .filter(Boolean);
-    return Array.from(new Set([...listFromCatalog, ...listFromAssignments, ...DEFAULT_SUBJECTS]));
-  }, [catalogSubjects, teachingAssignments]);
-
-  const [allSubjects, setAllSubjects] = useState(dbSubjects);
-  const [newSubjectInput, setNewSubjectInput] = useState('');
   const subjectSaveLock = React.useRef(false);
+  const [hiddenSubjects, setHiddenSubjects] = useState([]);
+  const allSubjects = (catalogSubjects || []).filter(name => !hiddenSubjects.includes(name));
+  const [newSubjectInput, setNewSubjectInput] = useState('');
+  const [individualSelection, setSelectedSubjects] = useState(null);
+  const selectedSubjects = allSubjects.filter(name => !individualSelection || individualSelection.includes(name));
 
-  React.useEffect(() => {
-    setAllSubjects((current) => {
-      const merged = Array.from(new Set([...current, ...dbSubjects]));
-      return merged.length === current.length ? current : merged;
-    });
-  }, [dbSubjects]);
-
-  // Persist pool to localStorage whenever it changes
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(SUBJECTS_STORAGE_KEY, JSON.stringify(allSubjects));
-    } catch (e) {}
-  }, [allSubjects]);
-
-  // Start with all subjects pre-selected for individual
-  const [selectedSubjects, setSelectedSubjects] = useState(dbSubjects);
 
   const filteredAllStudents = React.useMemo(() => {
     let list = [...(allStudents || [])];
@@ -197,7 +146,8 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
   const [bulkExamType, setBulkExamType] = useState(EXAM_TYPES[0]);
   const [bulkCenter, setBulkCenter] = useState(EXAM_CENTERS[0]);
   // Bulk starts with all subjects pre-selected
-  const [bulkSubjects, setBulkSubjects] = useState(loadPersistedSubjects);
+  const [bulkSelection, setBulkSubjects] = useState(null);
+  const bulkSubjects = allSubjects.filter(name => !bulkSelection || bulkSelection.includes(name));
   const [bulkPrefix, setBulkPrefix] = useState('EXAM-2026-');
   const [selectedBulkStudents, setSelectedBulkStudents] = useState([]);
 
@@ -254,21 +204,21 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
       alert(`Subject was not saved to the database: ${error.message}`);
       return;
     } finally { subjectSaveLock.current = false; }
-    setAllSubjects(current => [...new Set([...current, trimmed])]);
+    setHiddenSubjects(current => current.filter(name => name !== trimmed));
     // Auto-select the new subject in whichever tab added it
     if (forBulk) {
-      setBulkSubjects(prev => [...prev, trimmed]);
+      setBulkSubjects(prev => prev && [...prev, trimmed]);
     } else {
-      setSelectedSubjects(prev => [...prev, trimmed]);
+      setSelectedSubjects(prev => prev && [...prev, trimmed]);
     }
     setNewSubjectInput('');
   };
 
   // Remove a subject from the pool entirely (and deselect it)
   const removeSubjectFromPool = (sub) => {
-    setAllSubjects(prev => prev.filter(s => s !== sub));
-    setSelectedSubjects(prev => prev.filter(s => s !== sub));
-    setBulkSubjects(prev => prev.filter(s => s !== sub));
+    setHiddenSubjects(prev => [...prev, sub]);
+    setSelectedSubjects(prev => prev?.filter(s => s !== sub));
+    setBulkSubjects(prev => prev?.filter(s => s !== sub));
   };
 
   // Submit Individual Registration

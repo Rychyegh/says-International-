@@ -58,11 +58,11 @@ try {
  await page.getByRole('alert').filter({hasText:'Another user changed'}).waitFor();
  assert.equal(await page.getByLabel("Class teacher's remarks",{exact:true}).inputValue(),'Unsaved conflicting edit');assert.equal(remarks[0].comment,teacherText);denySave=false;
  actor='head';
- await page.goto('http://127.0.0.1:5179/tests/store-harness.html?enabled=1&view=assessment-reports');
+ await page.goto('http://127.0.0.1:5179/tests/store-harness.html?enabled=1&view=individual-terminal');
  await page.evaluate(()=>window.mountStore('head_admin',true,'head-test'));
  await page.getByLabel('Academic year',{exact:true}).selectOption('2026/2027');
  await page.getByLabel('Class level',{exact:true}).selectOption('Kindergarten 2');
- await page.getByLabel('Subject',{exact:true}).selectOption('Mathematics');
+ await page.getByLabel('Student',{exact:true}).selectOption(studentId);
  await page.getByRole('button',{name:'Preview report',exact:true}).click();
  await page.getByLabel("Headteacher's remarks",{exact:true}).waitFor();
  await page.waitForFunction(text=>Array.from(document.querySelectorAll('textarea')).some(area=>area.readOnly && area.value===text),teacherText);

@@ -838,7 +838,9 @@ export const api = {
   assignTeacherSubjects: (userId, subjects) => request(`/academic/teachers/${encodeURIComponent(userId)}/subjects`, {
     method: 'PUT', body: JSON.stringify({ subjects }),
   }),
-  getAssessmentReport: (scope) => request(`/academic/assessment-reports?${new URLSearchParams(scope)}`),
+  getAssessmentReport: (scope) => request(`/academic/assessment-reports?${new URLSearchParams(
+    Object.entries(scope).filter(([, value]) => value != null && String(value).trim() !== '')
+  )}`),
   getTerminalReportRemarks: async () => extractReportRemarks(await request('/academic/report-setup')),
   saveTerminalReportRemark: (studentId,payload) => request(`/academic/terminal-report-remarks/${encodeURIComponent(studentId)}`,{method:'PUT',body:JSON.stringify(payload)}),
   approveTerminalReportRemark: (remarkId,payload) => request(`/academic/terminal-report-remarks/${encodeURIComponent(remarkId)}/approve`,{method:'POST',body:JSON.stringify(payload)}),

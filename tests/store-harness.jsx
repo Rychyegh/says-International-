@@ -28,12 +28,15 @@ function Probe() {
   const data = usePortalData();
   useEffect(() => { window.testStore = data; }, [data]);
   const view = new URLSearchParams(location.search).get('view');
-  if (view === 'payroll-admin') return <AdminPortal initialAdminRole={getAuthUser()?.role} />;
+  if (view === 'payroll-admin' || view === 'score-admin') return <AdminPortal initialAdminRole={getAuthUser()?.role} />;
+  if (view === 'class-terminal') return <AssessmentReports title="Print Class terminal report" />;
+  if (view === 'individual-terminal') return <AssessmentReports title="Print Individual terminal report" />;
   return view === 'teacher-classes' ? <TeacherPortal /> : view === 'consolidated' ? <AssessmentReports title="Print Consolidated Subject Based Assessments" /> : view === 'assessment-reports' ? <AssessmentReports title="Print Subject Based Assessments" /> : view === 'terminal-reports' ? <ClassTeacherReports classes={['Nursery 1A']} students={data.onboardedStudents} /> : view === 'parent' ? <ParentPortal /> : view === 'student' ? <StudentPortal /> : view === 'reports' ? <ParentReports child={{name:'Learner',studentId:'CODE',databaseStudentId:'11111111-1111-4111-8111-111111111111'}} /> : view === 'transport' ? <BusTracker /> : view === 'attendance' ? <AttendanceControlTable /> : view === 'application' ? <OfficialApplicationForm /> : view === 'accounts-dialog' ? <AccountantDialogProbe /> : view === 'pay-pv' ? <PayPVForm /> : view === 'uac' ? <div style={{ transform: 'translateY(0)', minHeight: 3000 }}><UserAccessControl /></div> : view === 'accounts' ? <AccountantPortal /> : view === 'timetable' ? <TimetableManager /> : view === 'published-timetable' ? <PublishedTimetable /> : view === 'pv' ? <SubmitPVRequest /> : view === 'approve' ? <ApprovePVForm /> : view === 'settings' ? <AcademicSettingsManager inline /> : view === 'scores' ? <ScoreSheetEntryForm /> : <p>Database integration test harness</p>;
 }
 let mountVersion = 0;
 const root = createRoot(document.getElementById('root'));
 window.mountStore = (role = 'accountant', enabled = true, userId = 'test-user', userData = {}) => {
+  window.testStore = undefined;
   setAuthToken('eyJ-test-token');setAuthUser({...userData,id:userId,role});
   root.render(<PortalDataProvider key={`${role}-${enabled}-${++mountVersion}`} enabled={enabled}><Probe /></PortalDataProvider>);
 };

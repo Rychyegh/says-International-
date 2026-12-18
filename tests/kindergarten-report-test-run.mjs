@@ -13,14 +13,17 @@ try {
    const req=route.request(),path=new URL(req.url()).pathname.replace('/api/v1','');let data=[];
    if(path==='/students')data=[student];
    if(path==='/academic/settings')data={academicYear:'2026/2027',academicTerm:'Term 1',classTestWeight:50,examWeight:50};
-   if(path==='/academic/teaching-assignments')data=[{user_id:'teacher-test',classes:['KG 2'],subjects:['Mathematics']}];
+   if(path==='/academic/catalog/subjects')data=[{name:'Mathematics'},{name:'History',is_active:false},{name:'French'}];
+   if(path==='/academic/teaching-assignments')data=[{user_id:'teacher-test',classes:['KG 2'],subjects:['Mathematics','French','History','Removed Subject']}];
+   if(path==='/exams/registrations')data=[{student_id:id,class_level:'KG 2',term:'Term 1',academic_year:'2026/2027',subjects:['Mathematics','History','Removed Subject']}];
    if(path==='/class-teachers/dashboard')data={teacher:{full_name:'Test Teacher',class_assigned:'Kindergarten 2'}};
    if(path==='/academic/assessment-reports')data={reports:[]};
    if(path==='/sims/score-sheets')data=sheets;
+   if(req.method()==='GET' && path.startsWith('/sims/score-sheets/'))data=sheets.find(row=>row.id===path.split('/').pop());
    if(path==='/sims/score-sheets/entry' && req.method()==='POST') {
      submitted++;submittedPayload=req.postDataJSON();const body=submittedPayload,score=body.scores[0];
      const saved={...body,...score,id:'kg-test-score',class_level:'KG 2',sub_class:'KG 2A',raw_class_score:score.class_score,raw_exam_score:score.exam_score,class_score:score.class_score/2,exam_score_converted:score.exam_score/2,exam_score:score.exam_score/2,total_score:(score.class_score+score.exam_score)/2,status:'Pending Approval'};
-     delete saved.scores;sheets=[saved];data={entry:saved};
+     delete saved.scores;sheets=[saved];saved.entry_key='opaque-key';data={success:true,entered:1,scores:[saved]};
    }
    if(path==='/sims/test-results/kg-test-score/publish') {approved++;sheets=sheets.map(s=>({...s,status:'Published'}));data={status:'Published'};}
    await route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
@@ -33,6 +36,7 @@ try {
  await main.locator('select').nth(1).selectOption('Kindergarten 2A');
  await main.getByRole('option',{name:/TEST LEARNER/}).waitFor({state:'attached'});
  assert.equal(await main.getByText(/No students in/).count(),0);
+ assert.deepEqual(await main.locator('select').nth(4).locator('option').allTextContents(),['Mathematics']);
  const marks=main.locator('input[type=number]');assert.equal(await marks.count(),5);
  for(let i=0;i<4;i++)await marks.nth(i).fill('80');
  await marks.nth(4).fill('84');

@@ -27,7 +27,9 @@ export function normalizeAssessment(raw = {}) {
   return {
     id: score.id || score._id,
     backendId: score.id || score._id,
-    entryKey: raw.entry_key || raw.entryKey,
+    entryKey: field('entry_key', 'entryKey'),
+    isPublished: field('is_published', 'isPublished'),
+    decisionRevision: field('decision_revision', 'decisionRevision'),
     studentId: field('student_id', 'studentId') || score.student_code,
     studentCode: field('student_code', 'studentCode') || field('student_id_code', 'studentIdCode'),
     studentUuid: field('student_uuid', 'studentUuid'),

@@ -1,3 +1,4 @@
+import { findScoreEntry, matchesScoreEntry, isPublished, canApproveScore, scoreSubjects } from '../lib/scoreScope.js';
 import { classLabelMatches } from '../lib/classLabelMatch.js';
 import { savedBillItems } from '../lib/savedBillItems';
 import { saveReportRequest } from '../lib/reportRecords.js';
@@ -21,7 +22,7 @@ import { pvNosMatch, isApprovedItem, normalizePvItemStatus, payableAmount, resol
 export { pvNosMatch } from '../lib/recordRules.js';
 
 const SNAPSHOT_KEY = 'says-session-snapshot-v1';
-const SNAPSHOT_FIELDS = ['applications', 'applicationsTotal', 'onboardedStudents', 'studentFees', 'feeAccounts', 'paymentVouchers', 'serviceProviders', 'academicSettings', 'timetable', 'results', 'reportRequests', 'incidents', 'assetTasks', 'messages', 'assignments', 'teacherDirectory', 'teachingAssignments', 'classLevels', 'subjects', 'busRoutes', 'definedBills', 'semesterRegistrations', 'examRegistrations'];
+const SNAPSHOT_FIELDS = ['applications', 'applicationsTotal', 'onboardedStudents', 'studentFees', 'feeAccounts', 'paymentVouchers', 'serviceProviders', 'academicSettings', 'timetable', 'results', 'reportRequests', 'incidents', 'assetTasks', 'messages', 'assignments', 'teacherDirectory', 'teachingAssignments', 'classLevels', 'busRoutes', 'definedBills', 'semesterRegistrations', 'examRegistrations'];
 function snapshotScope() {
   const user = getAuthUser();
   return user?.id ? JSON.stringify([user.id, user.role, user.schoolId || user.school_id || user.tenantId || '']) : '';
@@ -69,6 +70,9 @@ function mapTeachingAssignment(item) {
   if (!staffId && !teacherName && !userId) return null;
   return {
     id: item.id || userId || staffId || teacherName,
+    staffCode: item.staff_code || '',
+    allocationClass: item.class_level || '',
+    allocatedSubject: item.subject && !/[,;\n]/.test(item.subject) ? item.subject : '',
     staffId,
     userId,
     teacherName,
@@ -85,7 +89,7 @@ function extractTeachingAssignments(raw) {
     : Array.isArray(raw?.teaching_assignments) ? raw.teaching_assignments
     : Array.isArray(raw?.data) ? raw.data
     : [];
-  return list.map(mapTeachingAssignment).filter(Boolean);
+  return list.filter(row => row && row.is_active !== false && !row.deleted_at && !/^(inactive|deleted)$/i.test(row.status)).map(mapTeachingAssignment).filter(Boolean);
 }
 
 function extractCatalogNames(raw) {
@@ -1334,7 +1338,7 @@ const INITIAL_DATA = {
   teacherDirectory: [],
   teachingAssignments: [],
   classLevels: DEFAULT_CLASS_LEVELS,
-  subjects: DEFAULT_SUBJECTS,
+  subjects: [],
   studentFees: [],
   accountantMessages: [],
   busRoutes: [],
@@ -1555,33 +1559,18 @@ export function PortalDataProvider({ children, enabled = false }) {
 
         if (subjectsRes && subjectsRes.status === 'fulfilled' && subjectsRes.value != null && subjectsRes.value) {
           const names = extractCatalogNames(subjectsRes.value);
-          if (names.length > 0) {
-            const merged = Array.from(new Set([...DEFAULT_SUBJECTS, ...(current.subjects || []), ...names]));
-            if (!isDeepEqual(current.subjects, merged)) {
-              updates.subjects = merged;
-              hasChanges = true;
-            }
+          const catalog = [...new Set(names)];
+          if (!isDeepEqual(current.subjects, catalog)) {
+            updates.subjects = catalog;
+            hasChanges = true;
           }
         }
 
         if (teachingAssignmentsRes.status === 'fulfilled' && teachingAssignmentsRes.value != null) {
           const mapped = extractTeachingAssignments(teachingAssignmentsRes.value);
-          if (mapped.length > 0 && !isDeepEqual(current.teachingAssignments, mapped)) {
+          if (!isDeepEqual(current.teachingAssignments, mapped)) {
             updates.teachingAssignments = mapped;
             hasChanges = true;
-          }
-          // Also merge subjects from teaching assignments
-          const assignedSubjects = (mapped || [])
-            .flatMap(t => Array.isArray(t.subjects) ? t.subjects : [t.subject, t.department])
-            .map(s => String(s || '').trim())
-            .filter(Boolean);
-          if (assignedSubjects.length > 0) {
-            const currentSubj = updates.subjects || current.subjects || DEFAULT_SUBJECTS;
-            const mergedSubj = Array.from(new Set([...currentSubj, ...assignedSubjects]));
-            if (!isDeepEqual(currentSubj, mergedSubj)) {
-              updates.subjects = mergedSubj;
-              hasChanges = true;
-            }
           }
         }
 
@@ -1621,7 +1610,9 @@ export function PortalDataProvider({ children, enabled = false }) {
             lecturer: r.teacher_name || r.teacherName || r.instructor_name || r.lecturer || r.instructor,
             approvedBy: r.approved_by || r.approvedBy,
           }));
-          const merged = mergeByKey(current.results || [], mapped, r => scoreSheetEntryKey(r) || r.id);
+          // Replace stale results after a complete refresh. Keep sheets if their request failed.
+          const sheets = (current.results || []).filter(row => row.assessmentRecord);
+          const merged = mergeByKey(mapped, sheets, r => scoreSheetEntryKey(r) || r.id);
           if (!isDeepEqual(current.results, merged)) {
             updates.results = merged;
             hasChanges = true;
@@ -1898,7 +1889,7 @@ export function PortalDataProvider({ children, enabled = false }) {
               }));
             });
           }
-          if (derivedAssignments.length > 0 && !updates.teachingAssignments) {
+          if (derivedAssignments.length > 0 && (teachingAssignmentsRes.status !== 'fulfilled' || teachingAssignmentsRes.value == null)) {
             if (!isDeepEqual(current.teachingAssignments, derivedAssignments)) {
               updates.teachingAssignments = derivedAssignments;
               hasChanges = true;
@@ -2511,12 +2502,33 @@ export function PortalDataProvider({ children, enabled = false }) {
     },
     approveResult: async (id, note) => {
       const record = dataRef.current.results.find(r => r.id === id || r.backendId === id);
-      if (record?.assessmentRecord) {
-        if (!hasRecordedExamScore(record)) throw new Error('Class-only drafts cannot be published.');
-        await api.publishScoreSheet(record.backendId);
-      } else await api.updateResultStatus(id, { status: 'Approved' });
-      setData(current => ({ ...current, results: current.results.map(r => r.id === id || r.backendId === id ? { ...r, status: 'Approved', declineNote: null } : r) }));
-      await refreshBackendData();
+      if (!canApproveScore(record)) throw new Error('Only pending exam scores can be approved. Declined scores must be corrected and resubmitted.');
+      const lock = 'approve-score:' + id;
+      if (writeLocksRef.current.has(lock)) throw new Error('This score is already being reviewed.');
+      writeLocksRef.current.add(lock);
+      try {
+        // Recheck the saved decision in case a different reviewer acted after the board loaded.
+        const raw = record.assessmentRecord
+          ? await api.getScoreSheet(record.backendId)
+          : (await api.getResults()).find(row => row.id === record.id);
+        const latest = raw && mapScoreSheetEntry(raw.sheet || raw.score_sheet || raw.data || raw);
+        if (!canApproveScore(latest) || latest.id !== (record.backendId || record.id)
+          || latest.score !== record.score || latest.updatedAt !== record.updatedAt
+          || latest.decisionRevision !== record.decisionRevision) {
+          await refreshBackendData();
+          throw new Error('This score has changed. Review the refreshed approval board.');
+        }
+        if (record.assessmentRecord) {
+          const response = await api.publishScoreSheet(record.backendId);
+          if (!isPublished(response) || (response.score_sheet_id && response.score_sheet_id !== record.backendId)) {
+            throw new Error('The server did not confirm publication of this score. Refresh and check its status.');
+          }
+        } else await api.updateResultStatus(id, { status: 'Approved' });
+        setData(current => ({ ...current, results: current.results.map(r => r.id === id || r.backendId === id ? { ...r, status: 'Approved', declineNote: null } : r) }));
+        await refreshBackendData();
+      } finally {
+        writeLocksRef.current.delete(lock);
+      }
     },
     declineResult: async (id, note) => {
       if (!String(note || '').trim()) throw new Error('Enter a comment explaining why the result was declined.');
@@ -3434,13 +3446,30 @@ export function PortalDataProvider({ children, enabled = false }) {
       writeLocksRef.current.add(entryKey);
       mutationEpochRef.current += 1;
       try {
-        const existing = (dataRef.current.results || []).find(r => scoreSheetEntryKey({ ...r, studentId: rosterStudent && [rosterStudent.id, rosterStudent.studentId].includes(r.studentId) ? rosterStudent.id : r.studentId }) === entryKey);
-        if (/published|approved/i.test(existing?.status || '')) throw new Error('Published scores require an approved correction workflow.');
+        const learner = rosterStudent || { studentId: entry.studentId };
+        let existing = findScoreEntry(dataRef.current.results || [], learner, entry);
+        const user = getAuthUser() || {};
+        if (entry.requireRegistration || portalForRole(user.role) === 'teacher') {
+          const [registrations, sheets] = await Promise.all([
+            api.getExamRegistrations(),
+            api.getScoreSheetEntries({ academic_year: entry.year, term: entry.term, subject: entry.subject }),
+          ]);
+          const current = { ...dataRef.current, examRegistrations: extractExamRegistrations(registrations) };
+          if (!scoreSubjects(current, user, entry, learner).includes(entry.subject)) {
+            throw new Error('No active exam registration for this learner, subject and period. Check Exam Registration before saving.');
+          }
+          const fresh = findScoreEntry(sheets, learner, entry);
+          if (fresh && !isPublished(existing)) existing = fresh;
+        }
+        if (isPublished(existing)) throw new Error('Published scores require an approved correction workflow.');
+        if (entry.submitKind === 'class' && existing?.status === 'Declined') {
+          throw new Error('Correct the declined marks and submit the exam for approval.');
+        }
         if (entry.submitKind === 'class' && existing?.hasExamScore) {
           if (existing.rawExamScore == null) throw new Error('Reopen the saved sheet to load its raw exam score before editing class marks.');
           entry = { ...entry, examScore: existing.rawExamScore, rawExamScore: existing.rawExamScore, hasExamScore: true };
         }
-        const payload = { ...existing, ...entry, rawExamScore: entry.examScore, entryKey, status: entry.hasExamScore ? 'Pending Approval' : 'Class Score Recorded' };
+        const payload = { ...existing, ...entry, rawExamScore: entry.examScore, entryKey: existing?.entryKey || entryKey, status: entry.hasExamScore ? 'Pending Approval' : 'Class Score Recorded' };
         const raw = existing?.backendId
           ? await api.updateScoreSheet(existing.backendId, payload)
           : await api.saveScoreSheet(payload);
@@ -3448,8 +3477,11 @@ export function PortalDataProvider({ children, enabled = false }) {
         const saved = mapScoreSheetEntry(record);
         if (!saved.id || !saved.studentId) throw new Error('The server did not return the saved score sheet. Refresh before retrying.');
         if (![entry.studentId, rosterStudent?.studentId].filter(Boolean).some(id => String(saved.studentId) === String(id))) throw new Error('The server returned a different student record. Refresh before retrying.');
-        const persisted = { ...saved, assessmentRecord: true, studentId: entry.studentId, backendId: saved.id, entryKey };
-        setData(current => ({ ...current, results: [persisted, ...(current.results || []).filter(r => r.id !== existing?.id && scoreSheetEntryKey(r) !== entryKey)] }));
+        if (!matchesScoreEntry(saved, learner, entry) || (entry.submitKind === 'exam' && !canApproveScore(saved))) {
+          throw new Error('The server did not confirm this score for the selected subject and period. Refresh before retrying.');
+        }
+        const persisted = { ...saved, assessmentRecord: true, studentId: entry.studentId, backendId: saved.id, entryKey: saved.entryKey || payload.entryKey };
+        setData(current => ({ ...current, results: [persisted, ...(current.results || []).filter(r => !matchesScoreEntry(r, learner, entry))] }));
         return persisted;
       } finally {
         mutationEpochRef.current += 1;
@@ -3831,7 +3863,7 @@ export function PortalDataProvider({ children, enabled = false }) {
       const subjectName = newSubject.trim();
       await api.createCatalogEntry('subjects', subjectName);
       setData((current) => {
-        const existing = current.subjects || DEFAULT_SUBJECTS;
+        const existing = current.subjects || [];
         if (existing.includes(subjectName)) return current;
         return {
           ...current,

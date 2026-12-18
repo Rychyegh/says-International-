@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CalendarDays, GraduationCap, BookOpen, Printer, Search } from 'lucide-react';
 import { api, getAuthUser } from '../../services/api';
 import { usePortalData } from '../../data/PortalStore';
-import { PrintDocument, printDocument, Table } from '../Finance/AccountingUI';
+import { PrintDocument, printDocument } from '../Finance/AccountingUI';
 import SchoolPrintHeader from '../School/SchoolPrintHeader';
 import { catalogNames } from '../../lib/catalogNames';
 import { loadClassTerminalReports, reportClass } from '../../lib/terminalReportRecords';
@@ -54,7 +54,14 @@ function TerminalReports({ title }) {
       setReport(data);
     } catch(err) {setError(err.message);} finally {lock.current=false;setBusy(false);}
   };
-  const content = report && <article className="assessment-report-output">{report.reports.map((item,i) => <section key={item.student_id || i} className="assessment-report-sheet"><SchoolPrintHeader /><h2>{title.replace(/^Print /,'')}</h2><p>{scope.class_level} · {scope.academic_year} · {scope.term}{scope.subject?` · ${scope.subject}`:''}</p><h3>{item.student_name || item.class_level || 'Assessment'}</h3><p>{item.student_code || item.student_id} · {item.sub_class || item.class_level}</p><Table columns={[{key:'subject'},{key:'class_score'},{key:'exam_score'},{key:'total'},{key:'grade'},{key:'remark'}]} rows={item.rows || []}/>{item.teacher_comment && <p>Teacher: {item.teacher_comment}</p>}{item.head_comment && <p>Head: {item.head_comment}</p>}</section>)}</article>;
+  const content = report && (
+    <article className="assessment-report-output">
+      {report.reports.map((item, i) => (
+        <TerminalSheet key={item.student_id || i} item={item} scope={scope}
+          title={title.replace(/^Print /i, '')} />
+      ))}
+    </article>
+  );
   return <div className="assessment-report-dialog">
     <div className="assessment-report-intro"><span className="assessment-report-icon"><GraduationCap size={24}/></span><div><span className="assessment-report-eyebrow">ACADEMIC REPORTS</span><h2>Prepare your assessment report</h2><p>Choose the academic period and class to preview approved results.</p></div></div>
     <form onSubmit={submit}><fieldset disabled={busy} className="assessment-report-fields">
@@ -68,4 +75,63 @@ function TerminalReports({ title }) {
     {error && <p role="alert" className="assessment-report-error">{error}</p>}
     {report ? <><div className="assessment-report-result-toolbar"><strong>{report.reports.length} report{report.reports.length===1?'':'s'} ready</strong><button disabled={!report.reports.length} onClick={printDocument}><Printer size={16}/> Print / Save PDF</button></div>{report.reports.length?content:<p className="assessment-report-empty">No approved assessments match this selection.</p>}{canReview && report.reports.some(item=>item.student_id) && <TerminalReportRemarks key={remarkPeriod} reports={report.reports.filter(item=>item.student_id)} scope={scope} canReview onRecords={onRemarkRecords} />}<PrintDocument>{content}</PrintDocument></> : !error && <div className="assessment-report-placeholder"><BookOpen size={28}/><strong>Your report preview will appear here</strong><span>Select your filters above to get started.</span></div>}
   </div>;
+}
+
+const displayMark = value => value == null || value === '' ? '—' : value;
+
+function TerminalSheet({ item, scope, title }) {
+  const rows = item.rows;
+  const summary = item.summary || {};
+  const stats = [
+    ['Subjects', rows.length],
+    ['Total marks', summary.total_score],
+    ['Average', summary.average_score],
+    ['Overall grade', summary.grade],
+  ].filter(([, value]) => value != null && value !== '');
+  return (
+    <section className="assessment-report-sheet" aria-label={title}>
+      <div className="terminal-sheet-heading">
+        <SchoolPrintHeader />
+        <div className="terminal-sheet-title">
+          <h2>{title}</h2>
+          <span>{scope.academic_year} · {scope.term}</span>
+        </div>
+        <dl className="terminal-sheet-learner">
+          <div><dt>Student name</dt><dd>{item.student_name || '—'}</dd></div>
+          <div><dt>Student ID</dt><dd>{item.student_code || item.student_id || '—'}</dd></div>
+          <div><dt>Class</dt><dd>{item.sub_class || item.class_level || scope.class_level}</dd></div>
+        </dl>
+      </div>
+      <div className="terminal-sheet-scroll">
+        <table className="terminal-sheet-marks" aria-label="Subject scores">
+          <thead><tr>
+            {['Subject', 'Class score', 'Exam score', 'Total / 100', 'Grade', 'Remark'].map(label =>
+              <th key={label} scope="col">{label}</th>)}
+          </tr></thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={index}>
+                <th scope="row">{row.subject || '—'}</th>
+                <td>{displayMark(row.class_score)}</td>
+                <td>{displayMark(row.exam_score)}</td>
+                <td>{displayMark(row.total)}</td>
+                <td>{displayMark(row.grade)}</td>
+                <td>{row.remark || '—'}</td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={6}>No approved scores for this period.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 0 && stats.length > 1 && !scope.subject && (
+        <dl className="terminal-sheet-stats">
+          {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+      )}
+      <div className="terminal-sheet-remarks">
+        <div><h3>Class teacher’s remarks</h3><p>{item.teacher_comment || '—'}</p></div>
+        <div><h3>Headteacher’s remarks</h3><p>{item.head_comment || '—'}</p></div>
+      </div>
+    </section>
+  );
 }
