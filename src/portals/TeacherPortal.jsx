@@ -242,6 +242,7 @@ export default function TeacherPortal() {
   },[activeNav,isClassTeacher,dashboardClassesKey,dashboardYear,dashboardTerm,store?.lastSyncedAt,store?.showingCachedData,store?.syncErrors?.settingsRes]);
 
   const [gradesTarget, setGradesTarget] = useState(null);
+  const [registrationTarget, setRegistrationTarget] = useState(null);
   const [scoreSheetTarget, setScoreSheetTarget] = useState(null);
   const [gradingOpen, setGradingOpen] = useState(false);
 
@@ -348,7 +349,10 @@ export default function TeacherPortal() {
             .map((item) => (
             <button key={item.label} className={`sidebar-item${activeNav === item.label ? ' active' : ''}`}
               style={activeNav === item.label ? { background: TEACHER_GREEN } : {}}
-              onClick={() => setActiveNav(item.label)}>
+              onClick={() => {
+                if (item.label === 'Exam Registration') setRegistrationTarget(null);
+                setActiveNav(item.label);
+              }}>
               <span className="sidebar-item__icon">{item.icon}</span>
               {item.label}
               {item.badge && <span className="sidebar-item__badge" style={{ background: TEACHER_GREEN, color: '#fff' }}>{item.badge}</span>}
@@ -553,6 +557,11 @@ export default function TeacherPortal() {
               </div>
               <ScoreSheetEntryForm
                 requireRegistration
+                assignedClasses={assignedClasses}
+                onRegister={target => {
+                  setRegistrationTarget(target);
+                  setActiveNav('Exam Registration');
+                }}
                 students={reportStudents}
                 initialTarget={scoreSheetTarget}
                 onViewTestRoll={(target) => {
@@ -582,7 +591,7 @@ export default function TeacherPortal() {
               <AttendanceControlTable />
             </div>
           )}
-          {activeNav === 'Exam Registration' && <ExamRegistration />}
+          {activeNav === 'Exam Registration' && <ExamRegistration assignedClasses={assignedClasses} students={reportStudents} initialTarget={registrationTarget} />}
           {activeNav === 'Admissions' && isClassTeacher && <AdmissionsRegister />}
           {activeNav === 'Assignments' && <StaffAssignments />}
           {activeNav === 'Academic Calendar' && isClassTeacher && <StaffCalendar />}

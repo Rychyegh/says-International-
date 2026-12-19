@@ -22,7 +22,10 @@ import {
   Sparkles,
   Trash2
 } from 'lucide-react';
-import { CLASS_LEVELS, ALL_SUB_CLASSES, getMappedSubClasses, formatDetailedClass } from '../../data/classStructure';
+import { examClasses } from '../../lib/examClasses';
+import { studentInAssignedClass } from '../../lib/teacherClassAssignments';
+import { reportClass } from '../../lib/terminalReportRecords';
+import { formatDetailedClass } from '../../data/classStructure';
 
 
 
@@ -43,7 +46,7 @@ const EXAM_CENTERS = [
   'Junior High Pavilion'
 ];
 
-export default function RegisterForExamsForm({ setM, students: propStudents }) {
+export default function RegisterForExamsForm({ setM, students: propStudents, assignedClasses, initialTarget }) {
   const {
     academicSettings,
     onboardedStudents,
@@ -51,11 +54,13 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
     registerIndividualExam,
     registerClassExams,
     cancelExamRegistration,
+    classLevels,
     subjects: catalogSubjects,
     addSubject: saveSubjectToDb
   } = usePortalData();
 
   const allStudents = propStudents || onboardedStudents || [];
+  const { levels, sections } = examClasses(assignedClasses, allStudents, classLevels);
   const currentRegistrations = examRegistrations || [];
 
   const [activeTab, setActiveTab] = useState('individual'); // 'individual' | 'bulk' | 'roster'
@@ -64,17 +69,17 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
   // Individual Registration State
   const [indivSearch, setIndivSearch] = useState('');
   const [indivSort, setIndivSort] = useState('AZ'); // 'AZ' | 'ZA' | 'Class'
-  const [selectedStudentId, setSelectedStudentId] = useState('');
-  const [indivYear, setIndivYear] = useState(academicSettings?.academicYear || '2025/2026');
-  const [indivTerm, setIndivTerm] = useState(academicSettings?.academicTerm || 'Term 1');
+  const [selectedStudentId, setSelectedStudentId] = useState(initialTarget?.studentId || '');
+  const [indivYear, setIndivYear] = useState(initialTarget?.year || academicSettings?.academicYear || '2026/2027');
+  const [indivTerm, setIndivTerm] = useState(initialTarget?.term || academicSettings?.academicTerm || 'Term 1');
   const [indivExamType, setIndivExamType] = useState(EXAM_TYPES[0]);
   const [indivCenter, setIndivCenter] = useState(EXAM_CENTERS[0]);
   const [indivIndexNum, setIndivIndexNum] = useState('');
   const [indivNotes, setIndivNotes] = useState('');
 
   // Student picker filters
-  const [indivClassFilter, setIndivClassFilter] = useState('All');
-  const [indivSubClassFilter, setIndivSubClassFilter] = useState('All');
+  const [indivClassFilter, setIndivClassFilter] = useState(initialTarget?.classLevel || 'All');
+  const [indivSubClassFilter, setIndivSubClassFilter] = useState(initialTarget?.subClass || 'All');
   const [indivGenderFilter, setIndivGenderFilter] = useState('All');
   const [indivRegFilter, setIndivRegFilter] = useState('All'); // 'All' | 'Not Registered' | 'Registered'
 
@@ -100,21 +105,8 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
       );
     }
 
-    // Class / level filter
-    if (indivClassFilter !== 'All') {
-      list = list.filter(s => (s.level || '').toLowerCase().trim() === indivClassFilter.toLowerCase().trim());
-    }
-
-    // Sub-class / Section filter
-    if (indivSubClassFilter !== 'All') {
-      const subQ = indivSubClassFilter.toLowerCase().trim();
-      const cleanSubQ = subQ.replace('section ', '').replace('stream ', '').trim();
-      list = list.filter(s => {
-        const sec = (s.classSection || s.section || s.subClass || s.sub_class || s.stream || s.class_section || '').toLowerCase().trim();
-        if (!sec) return false;
-        return sec === subQ || sec === cleanSubQ || sec.includes(cleanSubQ) || subQ.includes(sec);
-      });
-    }
+    if (indivClassFilter !== 'All') list = list.filter(s => studentInAssignedClass(s, indivClassFilter));
+    if (indivSubClassFilter !== 'All') list = list.filter(s => studentInAssignedClass(s, indivSubClassFilter));
 
     // Gender filter
     if (indivGenderFilter !== 'All') {
@@ -140,9 +132,11 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
   }, [allStudents, indivSearch, indivSort, indivClassFilter, indivSubClassFilter, indivGenderFilter, indivRegFilter, currentRegistrations]);
 
   // Bulk Registration State
-  const [bulkClass, setBulkClass] = useState('JHS 3');
-  const [bulkYear, setBulkYear] = useState(academicSettings?.academicYear || '2025/2026');
-  const [bulkTerm, setBulkTerm] = useState(academicSettings?.academicTerm || 'Term 1');
+  const [requestedClass, setBulkClass] = useState(initialTarget?.classLevel || '');
+  const bulkClass = levels.includes(requestedClass) ? requestedClass : levels[0] || '';
+  const [bulkSection, setBulkSection] = useState(initialTarget?.subClass || 'All');
+  const [bulkYear, setBulkYear] = useState(initialTarget?.year || academicSettings?.academicYear || '2026/2027');
+  const [bulkTerm, setBulkTerm] = useState(initialTarget?.term || academicSettings?.academicTerm || 'Term 1');
   const [bulkExamType, setBulkExamType] = useState(EXAM_TYPES[0]);
   const [bulkCenter, setBulkCenter] = useState(EXAM_CENTERS[0]);
   // Bulk starts with all subjects pre-selected
@@ -169,6 +163,10 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
       setIndivIndexNum(`EXAM-2026-${cleanLevel}-${numPart}`);
     }
   };
+
+  React.useEffect(() => {
+    if (initialTarget?.studentId) handleStudentPick(initialTarget.studentId);
+  }, [initialTarget]);
 
   // Toggle Subject selection
   const toggleIndivSubject = (sub) => {
@@ -268,7 +266,8 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
   };
 
   // Bulk Class Students
-  const classStudents = allStudents.filter(s => (s.level || '').toLowerCase().trim() === bulkClass.toLowerCase().trim());
+  const classStudents = allStudents.filter(s => studentInAssignedClass(s, bulkClass) &&
+    (bulkSection === 'All' || studentInAssignedClass(s, bulkSection)));
 
   // Submit Bulk Class Registration
   const handleBulkSubmit = async (e) => {
@@ -332,8 +331,7 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
     const rawGender = r.gender || stu?.gender || stu?.sex || '';
 
     const matchesClass = rosterClassFilter === 'All' ||
-      (r.classLevel || '').toLowerCase() === rosterClassFilter.toLowerCase() ||
-      candidateSubClass.toLowerCase() === rosterClassFilter.toLowerCase();
+      reportClass(r.classLevel || candidateSubClass).level === rosterClassFilter;
 
     const matchesSearch = !rosterSearch || 
       (r.studentName || '').toLowerCase().includes(rosterSearch.toLowerCase()) ||
@@ -517,25 +515,26 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
 
               {/* Class / Level filter */}
               <select
-                value={indivClassFilter}
+                aria-label="Candidate class" value={indivClassFilter}
                 onChange={(e) => {
+                  setSelectedStudentId('');
                   setIndivClassFilter(e.target.value);
                   setIndivSubClassFilter('All');
                 }}
                 style={{ padding: '9px 10px', background: '#1e293b', border: '1px solid #334155', borderRadius: 8, color: '#fff', fontSize: 12, fontWeight: 700 }}
               >
                 <option value="All">All Classes</option>
-                {CLASS_LEVELS.map(lvl => <option key={lvl} value={lvl}>{lvl}</option>)}
+                {levels.map(lvl => <option key={lvl} value={lvl}>{lvl}</option>)}
               </select>
 
               {/* Sub-Class / Section filter */}
               <select
-                value={indivSubClassFilter}
-                onChange={(e) => setIndivSubClassFilter(e.target.value)}
+                aria-label="Candidate section" value={indivSubClassFilter}
+                onChange={(e) => { setSelectedStudentId(''); setIndivSubClassFilter(e.target.value); }}
                 style={{ padding: '9px 10px', background: '#1e293b', border: '1px solid #0284c7', borderRadius: 8, color: '#38bdf8', fontSize: 12, fontWeight: 700 }}
               >
                 <option value="All">All Sub-Classes</option>
-                {(indivClassFilter === 'All' ? ALL_SUB_CLASSES : getMappedSubClasses(indivClassFilter)).map(sub => <option key={sub} value={sub}>{sub}</option>)}
+                {(indivClassFilter === 'All' ? levels.flatMap(sections) : sections(indivClassFilter)).map(sub => <option key={sub} value={sub}>{sub}</option>)}
               </select>
 
               {/* Gender filter */}
@@ -742,11 +741,19 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
                 1. Target Class Level
               </label>
               <select
-                value={bulkClass}
-                onChange={(e) => setBulkClass(e.target.value)}
+                aria-label="Target class level" value={bulkClass}
+                onChange={(e) => { setBulkClass(e.target.value); setBulkSection('All'); }}
                 style={{ width: '100%', padding: '10px 12px', background: '#0f172a', border: '1px solid #0284c7', borderRadius: 8, color: '#38bdf8', fontSize: 14, fontWeight: 900 }}
               >
-                {CLASS_LEVELS.map(lvl => <option key={lvl} value={lvl}>{lvl}</option>)}
+                {levels.map(lvl => <option key={lvl} value={lvl}>{lvl}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="bulk-exam-section" style={{display:'block',fontSize:12,fontWeight:800,color:'#cbd5e1',marginBottom:6}}>Class section</label>
+              <select id="bulk-exam-section" value={bulkSection} onChange={e => setBulkSection(e.target.value)}
+                style={{width:'100%',padding:'10px 12px',background:'#0f172a',border:'1px solid #475569',borderRadius:8,color:'#fff'}}>
+                <option value="All">All sections</option>
+                {sections(bulkClass).map(section => <option key={section}>{section}</option>)}
               </select>
             </div>
 
@@ -963,7 +970,7 @@ export default function RegisterForExamsForm({ setM, students: propStudents }) {
                 style={{ padding: '10px 14px', background: '#0f172a', border: '1px solid #475569', borderRadius: 8, color: '#38bdf8', fontSize: 13, fontWeight: 800 }}
               >
                 <option value="All">All Class Levels</option>
-                {CLASS_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+                {levels.map(l => <option key={l} value={l}>{l}</option>)}
               </select>
             </div>
 

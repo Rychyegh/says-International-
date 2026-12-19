@@ -1,3 +1,4 @@
+import { examClasses } from '../../lib/examClasses';
 import { findScoreEntry, isPublished, scoreSubjects } from '../../lib/scoreScope';
 import { canonicalSchoolClass } from '../../lib/classLabelMatch';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -11,7 +12,7 @@ const CLASS_TEST_MAX = 100;
 const CLASS_TEST_COUNT = 4;
 const CLASS_TEST_TOTAL_MAX = CLASS_TEST_MAX * CLASS_TEST_COUNT;
 
-const STANDARD_SUB_CLASSES = [];
+
 
 function detectStudentClassAndSub(student) {
   if (!student) return { classLevel: 'Basic 1', subClassLevel: 'Basic 1A' };
@@ -83,7 +84,7 @@ function persistStudentScores(saveScoreSheetEntry, payload) {
   return saveScoreSheetEntry(payload);
 }
 
-export default function ScoreSheetEntryForm({ setM, students: propStudents, onViewTestRoll, initialTarget, requireRegistration = false }) {
+export default function ScoreSheetEntryForm({ setM, students: propStudents, onViewTestRoll, initialTarget, requireRegistration = false, assignedClasses, onRegister }) {
   const store = usePortalData();
   const { academicSettings, onboardedStudents, saveScoreSheetEntry, results, classLevels = [] } = store;
   const [saving, setSaving] = useState(false);
@@ -143,44 +144,21 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
   const [teacherNote, setTeacherNote] = useState('');
   const [savedAt, setSavedAt] = useState('');
 
-  const availableSubClasses = useMemo(() => {
-    const list = [];
-    const add = (val) => {
-      const v = normalizeSubClass(cls, (val || '').trim());
-      if (v && !list.includes(v)) list.push(v);
-    };
-
-    // 1. Mapped subclasses for the chosen class (e.g. Basic 1A, Basic 1B)
-    const mapped = getMappedSubClasses(cls);
-    (mapped || []).forEach(add);
-
-    // 2. Current subClass and custom subclasses
-    if (subClass) add(subClass);
-    customSubClasses.forEach(add);
-
-    // 3. Student's specific subclass if defined
-    const stuSub = selectedStudent?.classSection || selectedStudent?.subClass || selectedStudent?.stream || selectedStudent?.section;
-    if (stuSub) add(stuSub);
-
-    return list;
-  }, [cls, subClass, customSubClasses, selectedStudent]);
-
-  const handleClassChange = (newCls) => {
-    setCls(canonicalSchoolClass(newCls));
-    // Smoothly convert subclass if it matched old class prefix (e.g. Basic 1A -> Basic 2A)
-    const oldClean = compactLabel(cls);
-    const subClean = compactLabel(subClass);
-    if (subClean.startsWith(oldClean)) {
-      const suffix = subClean.slice(oldClean.length).toUpperCase() || 'A';
-      setSubClass(`${newCls}${suffix.length === 1 ? suffix : ` ${suffix}`}`);
-    } else {
-      const isGeneral = STANDARD_SUB_CLASSES.some(s => s.toLowerCase() === subClass.toLowerCase());
-      if (!isGeneral) {
-        const mapped = getMappedSubClasses(newCls);
-        setSubClass((mapped && mapped[0]) || `${newCls}A`);
-      }
-    }
+  const { levels, sections } = examClasses(assignedClasses, students, classLevels);
+  const availableSubClasses = [...new Set([...sections(cls), ...customSubClasses])];
+  const handleClassChange = level => {
+    setStudentSearch('');
+    setCustomSubClasses([]);
+    setCls(level);
+    setSubClass(sections(level)[0] || '');
   };
+
+  // Assignments can arrive after the form mounts.
+  useEffect(() => {
+    if (!assignedClasses || !levels.length) return;
+    if (!levels.includes(cls)) handleClassChange(levels[0]);
+    else if (!availableSubClasses.includes(subClass)) setSubClass(availableSubClasses[0] || '');
+  }, [cls, subClass, JSON.stringify(levels), JSON.stringify(availableSubClasses)]);
 
   const filteredStudents = useMemo(() => {
     let list = studentSearch.trim() ? [...(students || [])] : (students || []).filter((student) => studentMatchesSelectedClass(student, cls, subClass));
@@ -331,14 +309,15 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
         <div style={{ borderRight: '1px solid #e2e8f0', paddingRight: 14 }}>
           <div style={{ marginBottom: 8 }}>
             <label style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>Class</label>
-            <select value={cls} onChange={(e) => handleClassChange(e.target.value)} style={{ width: '100%', padding: 4, borderRadius: 4, border: '1px solid #cbd5e1' }}>
-              <option>Creche</option><option>Nursery 1</option><option>Nursery 2</option><option>Kindergarten 1</option><option>Kindergarten 2</option><option>Basic 1</option><option>Basic 2</option><option>Basic 3</option><option>Basic 4</option><option>Basic 5</option><option>Basic 6</option><option>Basic 7</option><option>Basic 8</option><option>Basic 9</option>
+            <select aria-label="Class" value={cls} onChange={(e) => handleClassChange(e.target.value)} style={{ width: '100%', padding: 4, borderRadius: 4, border: '1px solid #cbd5e1' }}>
+              {!levels.length && <option value="">No assigned classes</option>}
+              {levels.map(level => <option key={level}>{level}</option>)}
             </select>
           </div>
           <div style={{ marginBottom: 8 }}>
             <label style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>Sub class level</label>
             <select
-              value={subClass}
+              aria-label="Sub class level" value={subClass}
               onChange={(e) => {
                 const val = e.target.value;
                 if (val === '__ADD_NEW__') {
@@ -357,7 +336,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
               {availableSubClasses.map(sc => (
                 <option key={sc} value={sc}>{sc}</option>
               ))}
-              <option value="__ADD_NEW__">➕ Add Custom Sub-Class...</option>
+              {!assignedClasses && <option value="__ADD_NEW__">➕ Add Custom Sub-Class...</option>}
             </select>
           </div>
           <div style={{ marginBottom: 8 }}>
@@ -516,6 +495,12 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
           {studentKey && !subjects.length && <p role="status">{store.syncErrors?.examRegsRes || store.syncErrors?.subjectsRes || store.syncErrors?.teachingAssignmentsRes
             ? 'Could not verify registered subjects. Refresh the portal before entering scores.'
             : 'No registered subjects for this learner and period. Check Exam Registration before entering scores.'}</p>}
+          {studentKey && !subjects.length && onRegister && (
+            <button type="button" onClick={() => onRegister({ classLevel: cls, subClass, year, term, studentId: studentKey })}
+              style={{ padding: '8px 12px', border: 0, borderRadius: 6, background: '#075985', color: 'white', cursor: 'pointer' }}>
+              Open Exam Registration for {subClass || cls}
+            </button>
+          )}
           {published && <p role="status">Published score · View only. Check the term and year or request a correction from the administrator.</p>}
           {savedEntry?.status === 'Declined' && <p role="status">Correct the marks and resubmit for approval. {savedEntry.declineNote}</p>}
           {savedEntry && <p role="status">Last database result: {savedEntry.hasExamScore ? `${savedEntry.score ?? 'Not available'} / 100 · Grade ${savedEntry.grade || 'Not available'}` : 'Class score recorded · Exam not submitted'} ({savedEntry.status})</p>}

@@ -28,3 +28,13 @@ test('kindergarten aliases preserve A/B when selecting score sheets',()=>{
  assert.equal(normalizeSubClass('KG 2','KG 2B'),'Kindergarten 2B');
  assert.equal(normalizeSubClass('Kindergarten 2','KG 2A'),'Kindergarten 2A');
 });
+
+test('exam levels and sections use assigned classes even before registration',async()=>{
+ const {examClasses}=await import('../src/lib/examClasses.js');
+ const assigned = teacherAssignedClasses({user:{id:'t'}, assignments:[{userId:'t',allocationClass:'KG 2'},{userId:'t',class_level:'Basic 1B'}]});
+ const {levels,sections}=examClasses(assigned,[]);
+ assert.deepEqual(levels,['Kindergarten 2','Basic 1']);
+ assert.deepEqual(sections('Kindergarten 2'),['Kindergarten 2A','Kindergarten 2B']);
+ assert.deepEqual(sections('Basic 1'),['Basic 1B']);
+ assert.deepEqual(examClasses([],[]).levels,[]);
+});

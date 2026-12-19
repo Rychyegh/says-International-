@@ -750,8 +750,8 @@ export function StudentResults() {
   );
 }
 
-export function ExamRegistration() {
-  return <RegisterForExamsForm />;
+export function ExamRegistration(props) {
+  return <RegisterForExamsForm {...props} />;
 }
 
 export function CourseRegistration() {
