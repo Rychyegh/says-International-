@@ -84,7 +84,7 @@ function persistStudentScores(saveScoreSheetEntry, payload) {
   return saveScoreSheetEntry(payload);
 }
 
-export default function ScoreSheetEntryForm({ setM, students: propStudents, onViewTestRoll, initialTarget, requireRegistration = false, assignedClasses, onRegister }) {
+export default function ScoreSheetEntryForm({ setM, students: propStudents, onViewTestRoll, initialTarget, requireRegistration = false, assignedClasses, onRegister, unassignedMarks }) {
   const store = usePortalData();
   const { academicSettings, onboardedStudents, saveScoreSheetEntry, results, classLevels = [] } = store;
   const [saving, setSaving] = useState(false);
@@ -206,23 +206,43 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
   const scopeKey = JSON.stringify([studentKey, subject, term, year]);
   const [publishedConflicts, setPublishedConflicts] = useState(() => new Set());
   const published = isPublished(savedEntry) || publishedConflicts.has(scopeKey);
-  const unavailable = saving || published || !studentKey || !subject || !year || !term;
+  const inputLocked = saving || published || !studentKey || !year || !term;
+  const unavailable = inputLocked || !subject;
+  const localMarks = useRef(new Map());
+  const drafts = (unassignedMarks || localMarks).current;
+  const draftKey = JSON.stringify([studentKey, cls, subClass, year, term]);
+  const draft = drafts.get(draftKey);
+  const [edited, setEdited] = useState(false);
+  const appliedDraft = useRef(null);
+
+  const loadMarks = record => {
+    setArrivalTest(record?.arrivalTest ?? '');
+    setTest1(record?.test1 ?? '');
+    setTest2(record?.test2 ?? '');
+    setTest3(record?.test3 ?? '');
+    setExamsScore(record?.rawExamScore ?? '');
+    setTeacherNote(record?.teacherNote ?? '');
+  };
 
   useEffect(() => {
-    const key = [studentKey, subject, term, year].join(':');
+    const key = JSON.stringify([draftKey, subject]);
     const changedStudentOrPeriod = hydratedKey.current !== key;
-    if (!published && dirty.current && hydratedKey.current === key) return;
+    if (!published && dirty.current && !changedStudentOrPeriod) return;
     hydratedKey.current = key;
     dirty.current = false;
-    setArrivalTest(savedEntry ? savedEntry.arrivalTest ?? '' : 0);
-    setTest1(savedEntry ? savedEntry.test1 ?? '' : 0);
-    setTest2(savedEntry ? savedEntry.test2 ?? '' : 0);
-    setTest3(savedEntry ? savedEntry.test3 ?? '' : 0);
-    setExamsScore(savedEntry?.hasExamScore || savedEntry?.examSubmitted ? (savedEntry?.rawExamScore ?? '') : 0);
-    setTeacherNote(savedEntry?.teacherNote ?? '');
+    setEdited(false);
+    appliedDraft.current = null;
+    loadMarks(subject ? savedEntry : drafts.get(draftKey));
     setSavedAt(savedEntry?.updatedAt || '');
     if (changedStudentOrPeriod) { setSaveNotice(''); setSaveError(''); }
-  }, [published, savedEntry, studentKey, subject, term, year]);
+  }, [published, savedEntry, draftKey, subject, drafts]);
+
+  const editMark = (field, setter, value) => {
+    dirty.current = true;
+    setEdited(true);
+    if (!subject) drafts.set(draftKey, { ...drafts.get(draftKey), [field]: value });
+    setter(value);
+  };
 
   const clampTest = value => value === '' ? '' : Number(value);
   const totalTest = [arrivalTest, test1, test2, test3].reduce((sum, value) => sum + (Number(value) || 0), 0);
@@ -283,6 +303,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
     setSaving(true); setSaveError(''); setSaveNotice('');
     try {
       await persistStudentScores(saveScoreSheetEntry, buildEntry(kind));
+      if (appliedDraft.current === draftKey) drafts.delete(draftKey);
       dirty.current = false;
       setSavedAt(new Date().toLocaleString());
       setSaveNotice(kind === 'exam' ? 'Exam score saved to the database for approval.' : 'Class scores saved to the database.');
@@ -299,7 +320,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
   const submitExamForApproval = () => saveScores('exam');
 
   return (
-    <div inert={saving ? '' : undefined} onChange={() => { dirty.current = true; setSaveNotice(''); setSavedAt(''); }} style={{ background: '#f0f4f8', padding: 16, borderRadius: 6, fontSize: 12, boxSizing: 'border-box', overflowX: 'hidden', width: '100%' }}>
+    <div inert={saving ? '' : undefined} onChange={() => { setSaveNotice(''); setSavedAt(''); }} style={{ background: '#f0f4f8', padding: 16, borderRadius: 6, fontSize: 12, boxSizing: 'border-box', overflowX: 'hidden', width: '100%' }}>
       <div style={{ background: '#38bdf8', color: '#0f172a', padding: '8px 14px', borderRadius: '4px 4px 0 0', fontWeight: 900, fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>Score Sheet [Entry] 📝 <span style={{ fontSize: 11.5, opacity: 0.9, fontWeight: 700, marginLeft: 8 }}>({cls} · {subClass})</span></span>
         <span>REMALJ Carewell Inspirational School</span>
@@ -440,6 +461,22 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
             </div>
           </div>
 
+          {studentKey && !subject && (
+            <p role="status" style={{background:'#fff7df',color:'#78420c',padding:12,marginBottom:12}}>
+              <strong>Draft only.</strong> You can enter marks now. {subjects.length
+                ? 'Select a registered subject'
+                : 'Register a subject for this learner and period'} before saving or submitting.
+              Draft marks are lost on refresh or sign-out.
+            </p>
+          )}
+          {draft && subject && !published && !savedEntry && !edited && (
+            <button type="button" style={{padding:10,marginBottom:12}} onClick={() => {
+              loadMarks(draft);
+              dirty.current = true;
+              appliedDraft.current = draftKey;
+              setEdited(true);
+            }}>Use draft marks for {subject}</button>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: 12, borderRadius: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, borderBottom: '1px solid #cbd5e1', paddingBottom: 4 }}>
@@ -448,19 +485,19 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ fontSize: 11 }}>Arrival test (/100):</span>
-                <input disabled={unavailable} type="number" min={0} max={CLASS_TEST_MAX} value={arrivalTest} onChange={(e) => setArrivalTest(clampTest(e.target.value))} style={{ width: 80, padding: 3, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right' }} />
+                <input aria-label="Arrival test" disabled={inputLocked} type="number" step="any" min={0} max={CLASS_TEST_MAX} value={arrivalTest} onChange={(e) => editMark('arrivalTest', setArrivalTest, clampTest(e.target.value))} style={{ width: 80, padding: 3, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right' }} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ fontSize: 11 }}>Class test 1 (/100):</span>
-                <input disabled={unavailable} type="number" min={0} max={CLASS_TEST_MAX} value={test1} onChange={(e) => setTest1(clampTest(e.target.value))} style={{ width: 80, padding: 3, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right' }} />
+                <input aria-label="Class test 1" disabled={inputLocked} type="number" step="any" min={0} max={CLASS_TEST_MAX} value={test1} onChange={(e) => editMark('test1', setTest1, clampTest(e.target.value))} style={{ width: 80, padding: 3, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right' }} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ fontSize: 11 }}>Class test 2 (/100):</span>
-                <input disabled={unavailable} type="number" min={0} max={CLASS_TEST_MAX} value={test2} onChange={(e) => setTest2(clampTest(e.target.value))} style={{ width: 80, padding: 3, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right' }} />
+                <input aria-label="Class test 2" disabled={inputLocked} type="number" step="any" min={0} max={CLASS_TEST_MAX} value={test2} onChange={(e) => editMark('test2', setTest2, clampTest(e.target.value))} style={{ width: 80, padding: 3, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right' }} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ fontSize: 11 }}>Class test 3 (/100):</span>
-                <input disabled={unavailable} type="number" min={0} max={CLASS_TEST_MAX} value={test3} onChange={(e) => setTest3(clampTest(e.target.value))} style={{ width: 80, padding: 3, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right' }} />
+                <input aria-label="Class test 3" disabled={inputLocked} type="number" step="any" min={0} max={CLASS_TEST_MAX} value={test3} onChange={(e) => editMark('test3', setTest3, clampTest(e.target.value))} style={{ width: 80, padding: 3, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right' }} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, fontWeight: 700, background: '#fef3c7', padding: '4px 6px', borderRadius: 4 }}>
                 <span style={{ fontSize: 11 }}>Total Class test (/400):</span>
@@ -476,7 +513,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
               <div style={{ fontWeight: 800, fontSize: 11, color: '#0f3a4b', marginBottom: 8, borderBottom: '1px solid #cbd5e1', paddingBottom: 4 }}>Exams score</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 11 }}>Exams score (100):</span>
-                <input disabled={unavailable} type="number" min={0} max={100} value={examsScore} onChange={(e) => setExamsScore(e.target.value === '' ? '' : Number(e.target.value))} style={{ width: 80, padding: 4, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right', fontWeight: 700 }} />
+                <input aria-label="Exam score" disabled={inputLocked} type="number" step="any" min={0} max={100} value={examsScore} onChange={(e) => editMark('rawExamScore', setExamsScore, clampTest(e.target.value))} style={{ width: 80, padding: 4, border: '1px solid #cbd5e1', borderRadius: 4, textAlign: 'right', fontWeight: 700 }} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 800, background: '#fed7aa', padding: '6px 8px', borderRadius: 4, marginBottom: 12 }}>
                 <span style={{ fontSize: 11 }}>Exam contribution preview ({examWeight}%):</span>
@@ -491,10 +528,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
             </div>
           </div>
 
-          <p>School grading preview: Grade {previewBand?.grade || '—'} · {previewBand?.remarks || '—'} (unsaved; official grade comes from the backend).</p>
-          {studentKey && !subjects.length && <p role="status">{store.syncErrors?.examRegsRes || store.syncErrors?.subjectsRes || store.syncErrors?.teachingAssignmentsRes
-            ? 'Could not verify registered subjects. Refresh the portal before entering scores.'
-            : 'No registered subjects for this learner and period. Check Exam Registration before entering scores.'}</p>}
+          {completeMarks && <p>School grading preview: Grade {grade} · {remarks} (unsaved; official grade comes from the backend).</p>}
           {studentKey && !subjects.length && onRegister && (
             <button type="button" onClick={() => onRegister({ classLevel: cls, subClass, year, term, studentId: studentKey })}
               style={{ padding: '8px 12px', border: 0, borderRadius: 6, background: '#075985', color: 'white', cursor: 'pointer' }}>
@@ -571,8 +605,8 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
             <div style={{ marginTop: 12 }}>
               <label style={{ fontSize: 10, fontWeight: 700, display: 'block', marginBottom: 4 }}>Teacher comment / note (editable per student)</label>
               <textarea
-                disabled={unavailable} value={teacherNote}
-                onChange={(e) => setTeacherNote(e.target.value)}
+                disabled={inputLocked} value={teacherNote}
+                onChange={(e) => editMark('teacherNote', setTeacherNote, e.target.value)}
                 placeholder="Write a comment on this student's performance, effort, or areas to improve..."
                 rows={3}
                 style={{ width: '100%', padding: 8, border: '1px solid #cbd5e1', borderRadius: 4, fontSize: 12, resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box' }}
@@ -599,7 +633,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
             <button
               type="button"
               onClick={() => {
-                const idx = filteredStudents.findIndex(s => String(s.studentId || s.id) === String(studentKey));
+                const idx = filteredStudents.findIndex(s => String(s.id || s.studentId) === String(studentKey));
                 if (idx >= 0 && idx < filteredStudents.length - 1) {
                   setSelectedStudent(filteredStudents[idx + 1]);
                 }

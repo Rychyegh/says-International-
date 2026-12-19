@@ -52,6 +52,7 @@ try {
  await row.getByRole('button',{name:/Enter Score/}).click();
  assert.equal(await page.locator('main select').filter({has:page.locator('option:text-is("Term 2")')}).inputValue(),'Term 2');
  assert.ok(await submit.isEnabled());
+ for (const mark of await marks.all()) await mark.fill('65');
  latePublication=true;
  await submit.click();
  await page.getByText(/Published score · View only/).waitFor();

@@ -242,6 +242,8 @@ export default function TeacherPortal() {
   },[activeNav,isClassTeacher,dashboardClassesKey,dashboardYear,dashboardTerm,store?.lastSyncedAt,store?.showingCachedData,store?.syncErrors?.settingsRes]);
 
   const [gradesTarget, setGradesTarget] = useState(null);
+  // Temporary marks stay in this teacher session, never in browser storage.
+  const unassignedMarks = useRef(new Map());
   const [registrationTarget, setRegistrationTarget] = useState(null);
   const [scoreSheetTarget, setScoreSheetTarget] = useState(null);
   const [gradingOpen, setGradingOpen] = useState(false);
@@ -557,8 +559,10 @@ export default function TeacherPortal() {
               </div>
               <ScoreSheetEntryForm
                 requireRegistration
+                unassignedMarks={unassignedMarks}
                 assignedClasses={assignedClasses}
                 onRegister={target => {
+                  setScoreSheetTarget(target);
                   setRegistrationTarget(target);
                   setActiveNav('Exam Registration');
                 }}
