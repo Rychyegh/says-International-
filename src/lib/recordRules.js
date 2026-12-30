@@ -40,7 +40,7 @@ export function stripCredentials(value) {
 }
 export function portalForRole(role) {
   const normalized = String(role || '').toLowerCase().replace(/[ -]/g, '_');
-  if (['admin', 'head_admin', 'sub_admin', 'super_admin'].includes(normalized)) return 'admin';
+  if (['admin', 'head_admin', 'sub_admin', 'academics', 'super_admin'].includes(normalized)) return 'admin';
   if (['teacher', 'class_teacher', 'subject_teacher', 'preschool_teacher', 'preschool_head', 'staff'].includes(normalized)) return 'teacher';
   return ['parent', 'student', 'accountant'].includes(normalized) ? normalized : '';
 }

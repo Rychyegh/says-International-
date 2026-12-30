@@ -16,7 +16,9 @@ export function billFeeChoices(snapshot, bill, optional, items) {
     if (!name || used.has(name) || row.amount == null || !String(row.amount).trim() || !Number.isFinite(amount) || amount < 0) continue;
     used.add(name);
     // Template IDs are not invoice line IDs. The revision API resolves the posting account.
-    choices.push({ details, amount, is_optional: optional });
+    const identity = row.catalog_item_id || row.id || row.service_id;
+    choices.push({ details, amount, is_optional: optional,
+      ...(identity ? {catalog_item_id: String(identity)} : {}) });
   }
   return choices;
 }

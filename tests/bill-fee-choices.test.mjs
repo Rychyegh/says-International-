@@ -13,7 +13,7 @@ const snapshot = {academicYear:bill.academicYear,academicTerm:bill.term,version:
 
 test('bill additions use the section, separate categories and exclude existing charges',()=>{
   const items=[{details:'OPTIONAL: BUS'}];
-  assert.deepEqual(billFeeChoices(snapshot,bill,true,items),[{details:'Trip',amount:23.5,is_optional:true}]);
+  assert.deepEqual(billFeeChoices(snapshot,bill,true,items),[{details:'Trip',amount:23.5,is_optional:true,catalog_item_id:'fee-trip'}]);
   assert.deepEqual(billFeeChoices(snapshot,bill,false,items),[{details:'Lab',amount:20,is_optional:false}]);
   assert.equal(billFeeChoices(snapshot,{...bill,classSection:'B'},false,[])[0].details,'Parent');
 });

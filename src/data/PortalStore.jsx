@@ -120,6 +120,9 @@ export function directoryProfileFromUser(user = {}) {
   } else if (raw === 'admin' || raw === 'head_admin' || raw === 'head administrator') {
     role = 'Head Administrator';
     subject = subject || 'Administration';
+  } else if (raw === 'academics') {
+    role = 'Academics';
+    subject = subject || 'Academics';
   } else if (raw === 'sub_admin' || raw === 'sub-administrator' || raw === 'sub administrator') {
     role = 'Sub-Administrator';
     subject = subject || 'Administration';
@@ -1445,9 +1448,10 @@ export function PortalDataProvider({ children, enabled = false }) {
     try {
       const databaseRole = String(getAuthUser()?.role || "").toLowerCase();
       const role = portalForRole(databaseRole);
-      const accountAdministration = role === "admin" && databaseRole !== "sub_admin";
-      const privileged = ['admin', 'accountant'].includes(role);
-      const staff = privileged || role === 'teacher';
+      const academicOnly = databaseRole === 'academics';
+      const accountAdministration = !academicOnly && role === "admin" && databaseRole !== "sub_admin";
+      const privileged = !academicOnly && ['admin', 'accountant'].includes(role);
+      const staff = academicOnly || privileged || role === 'teacher';
       const allowed = (condition, fetcher) => condition ? fetcher() : Promise.resolve(null);
       const coreKeys = { students: 'studentsRes', applications: 'appsRes', fees: 'feesRes' };
       const progressive = (resource, promise) => promise.then(value => {
@@ -1507,18 +1511,18 @@ export function PortalDataProvider({ children, enabled = false }) {
         teachingAssignmentsRes
       ] = await Promise.allSettled([
         settingsRequest,
-        api.getBusRoutes(),
-        api.getTimetables(),
+        allowed(!academicOnly, () => api.getBusRoutes()),
+        allowed(!academicOnly, () => api.getTimetables()),
         api.getResults(),
-        api.getReportRequests(),
-        allowed(staff, () => api.getIncidents()),
+        allowed(!academicOnly, () => api.getReportRequests()),
+        allowed(staff && !academicOnly, () => api.getIncidents()),
         allowed(privileged, () => api.getAssetTasks()),
-        api.getMessages(),
-        api.getAssignments(),
+        allowed(!academicOnly, () => api.getMessages()),
+        allowed(!academicOnly, () => api.getAssignments()),
         allowed(privileged, () => progressive('applications', api.getAllApplications())),
         role === 'parent' ? progressive('students', api.getMyChildren().then(raw => raw.children || raw.data || raw)) : allowed(staff, () => progressive('students', api.getStudents())),
         allowed(privileged || role === "parent" || role === "student", () => progressive('fees', api.getFees())),
-        allowed(staff, () => api.getStaff()),
+        allowed(staff && !academicOnly, () => api.getStaff()),
         allowed(accountAdministration, () => api.listClassTeacherCredentials()),
         allowed(accountAdministration, () => api.getUsers()),
         allowed(privileged, () => api.getDefinedBills()),
@@ -2189,7 +2193,7 @@ export function PortalDataProvider({ children, enabled = false }) {
   // Fetch vouchers independently of slower school-wide refreshes, including
   // submissions made from another account/device. Never overlap these polls.
   useEffect(() => {
-    if (!enabled || !['admin', 'accountant'].includes(portalForRole(getAuthUser()?.role))) return;
+    if (!enabled || getAuthUser()?.role === 'academics' || !['admin', 'accountant'].includes(portalForRole(getAuthUser()?.role))) return;
     let busy = false, refreshQueued = false;
     const refresh = async () => {
       if (document.visibilityState === 'hidden') return;
@@ -2554,6 +2558,7 @@ export function PortalDataProvider({ children, enabled = false }) {
       }
       setData(current => ({ ...current, results: current.results.map(r => r.id === id || r.backendId === id ? { ...r, status: 'Declined', declineNote: note.trim() } : r) }));
       if (response?.notification?.id || response?.notification_id) return;
+      if (getAuthUser()?.role === 'academics') return notificationIssue('Result declined. The server did not confirm teacher notification.');
       if (!author?.email) return notificationIssue('Result declined and excluded from transcripts. Teacher message could not be sent because the saved author is not linked to a teacher email. Backend notification delivery is required.');
       try {
         await api.sendMessage({ recipient_role: 'teacher', recipient_name: author.name || author.fullName, recipient_email: author.email, student_name: record.studentName, subject: `Result declined: ${record.subject}`, body: `Head Admin returned the result for ${record.studentName || record.studentId}, ${record.subject}, ${record.term || ''} ${record.year || ''}.\n\n${note.trim()}\n\nCorrect the score sheet and resubmit for approval.` });

@@ -868,15 +868,17 @@ export const api = {
   approveTerminalReportRemark: (remarkId,payload) => request(`/academic/terminal-report-remarks/${encodeURIComponent(remarkId)}/approve`,{method:'POST',body:JSON.stringify(payload)}),
   reviseBillItems: async (id, payload, key) => {
     if (!id || payload.expected_version == null || !key) throw new Error('A saved invoice, version and revision key are required.');
-    // Optional-service read metadata is not accepted by the invoice revision schema.
+    // Send only revision fields. Invoice line IDs and catalogue IDs are distinct.
     const revision = { ...payload, ...(Array.isArray(payload.items) ? {
-      items: payload.items.map(({ service_id, serviceId, ...item }) => item),
+      items: payload.items.map(item => Object.fromEntries(
+        ['id','details','amount','is_optional','account_id','account_code','account_name','catalog_item_id']
+          .filter(field => item[field] != null).map(field => [field,item[field]]))),
     } : {}) };
     const response = await request(`/finance/fees/${encodeURIComponent(id)}/items`, {
       method: 'PUT', headers: { 'Idempotency-Key': key }, body: JSON.stringify(revision),
     });
     const invoice = response.invoice || response.data?.invoice;
-    if (String(invoice?.id) !== String(id) || invoice?.version == null || Number(invoice.version) <= Number(payload.expected_version)) throw new Error('The server did not confirm the revised invoice and version. Refresh saved bills before retrying.');
+    if (String(invoice?.invoice_id ?? invoice?.id) !== String(id) || !Number.isInteger(Number(invoice?.version)) || !(Number(invoice.version) > Number(payload.expected_version))) throw new Error('The server did not confirm the revised invoice and version. Refresh saved bills before retrying.');
     return response;
   },
   getFeePaymentBatches: () => request('/finance/payment-batches'),
@@ -2173,7 +2175,7 @@ export const api = {
       photo_url:    userData.photoUrl || userData.photo_url || undefined,
       is_active:    userData.status ? userData.status !== 'Suspended' : undefined,
       status:       userData.status || undefined,
-      teacher_designation: userData.teacherDesignation || userData.teacher_designation || undefined,
+      teacher_designation: userData.role === 'academics' ? undefined : userData.teacherDesignation || userData.teacher_designation || undefined,
 
     };
 

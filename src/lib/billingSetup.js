@@ -9,7 +9,8 @@ export const allBillingClasses = 'All classes (Creche through Basic 9)';
 export function billingClass(user) {
   const value = String(user?.main_class ?? user?.mainClass ?? '').trim();
   if (user?.is_active === false) return '';
-  if (value === schoolGrant) return user.role === 'sub_admin' && user.billing_all_classes === true ? allBillingClasses : '';
+  if (user?.role === 'sub_admin' && user.billing_all_classes === true) return allBillingClasses;
+  if (value === schoolGrant) return '';
   return value === allBillingClasses ? '' : value;
 }
 

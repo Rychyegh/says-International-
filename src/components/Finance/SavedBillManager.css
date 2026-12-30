@@ -68,3 +68,6 @@
 .be-picker { display:flex; align-items:center; gap:12px; padding:12px 0; }
 .be-picker select { min-width:0; flex:1; background:white; color:#334155; border:1px solid #cbd5e1; padding:10px; border-radius:7px; }
 .be-picker button { color:#475569; background:transparent; border:0; cursor:pointer; }
+.bill-manager .bm-filters {flex-wrap:wrap}
+.bill-manager .bm-search {flex:1 1 290px;min-width:0}
+.bill-manager .bm-filters select {max-width:100%}

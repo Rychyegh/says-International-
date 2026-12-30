@@ -22,6 +22,7 @@ function teacherOptions(options, role) {
 
 const ROLES = [
   { value: 'admin', label: 'Head Administrator', badgeColor: '#4a1d6e', bg: '#f3e8ff', desc: 'Full institutional control and administrative governance' },
+  { value: 'academics', label: 'Academics', badgeColor: '#0f766e', bg: '#ccfbf1', desc: 'Admin dashboard, Academics, Academic Settings and Transcripts & Results only.' },
   { value: 'sub_admin', label: 'Sub-Administrator', badgeColor: '#0369a1', bg: '#e0f2fe', desc: 'Operational student roster and academic task handling' },
   { value: 'accountant', label: 'Accountant', badgeColor: '#166534', bg: '#dcfce7', desc: 'Billing, fee collection, payment vouchers, and ledger' },
   { value: 'teacher', label: 'Subject Teacher', badgeColor: '#b45309', bg: '#fef3c7', desc: 'Class roster, lesson planning, grades, and attendance' },
@@ -50,6 +51,7 @@ function RoleSelect({ value, onChange }) {
       left: rect.left,
       width: rect.width,
       top,
+      maxHeight: 'calc(100vh - 16px)', overflowY: 'auto',
       zIndex: 10050,
       background: '#fff',
       border: '1px solid #d1d5db',
@@ -128,12 +130,12 @@ function mapBackendUser(item) {
   const email = String(item.email || '').trim();
   const id = item.id || item._id || '';
   if (!id && !email) return null;
-  const designation = item.teacherDesignation || item.teacher_designation || item.designation || '';
-  const isClassTeacher = designation === 'class_teacher'
+  const designation = item.role === 'academics' ? '' : item.teacherDesignation || item.teacher_designation || item.designation || '';
+  const isClassTeacher = item.role !== 'academics' && (designation === 'class_teacher'
     || item.role === 'class_teacher'
     || String(item.role || '').toLowerCase() === 'class teacher'
     || item.is_class_teacher === true
-    || item.isClassTeacher === true;
+    || item.isClassTeacher === true);
   const activeFlag = item.is_active !== false && item.isActive !== false;
   return {
     id: id || email,
@@ -567,7 +569,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
   const stats = useMemo(() => {
     const total = users.length;
     const active = users.filter(u => u.status === 'Active').length;
-    const staff = users.filter(u => u.role === 'admin' || u.role === 'sub_admin' || u.role === 'accountant' || u.role === 'teacher').length;
+    const staff = users.filter(u => u.role === 'academics' || u.role === 'admin' || u.role === 'sub_admin' || u.role === 'accountant' || u.role === 'teacher').length;
     const learners = users.filter(u => u.role === 'student' || u.role === 'parent').length;
     return { total, active, staff, learners };
   }, [users]);
@@ -1097,6 +1099,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
                   <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 800 }}>Permission Scope / Capability</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#4a1d6e' }}>Head Admin</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#0369a1' }}>Sub-Admin</th>
+                  <th style={{ padding: '12px 16px', color: '#0f766e' }}>Academics</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#166534' }}>Accountant</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#b45309' }}>Subject Teacher</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#4338ca' }}>Student</th>
@@ -1107,23 +1110,23 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
                 {[
                   { name: 'UAC Account Provisioning & Password Override', roles: ['admin'] },
                   { name: 'Financial Pre-Audit & Payment Voucher (PV) Approval', roles: ['admin'] },
-                  { name: 'Global Academic Settings & Term Resumption Dates', roles: ['admin'] },
+                  { name: 'Global Academic Settings & Term Resumption Dates', roles: ['admin', 'academics'] },
                   { name: 'Security Intrusion Alerts & IP Ban Execution', roles: ['admin'] },
                   { name: 'Student Onboarding & Official Admission Approval', roles: ['admin', 'sub_admin'] },
                   { name: 'Digital NFC Card Issuance & Smart Badging', roles: ['admin', 'sub_admin'] },
                   { name: 'Exam Registration & BECE Index Assignment', roles: ['admin', 'teacher'] },
                   { name: 'Fee Schedule Invoicing & Ledger Entry Creation', roles: ['admin', 'accountant'] },
-                  { name: 'Class Assessment, Test Weights & Report Cards', roles: ['admin', 'sub_admin', 'teacher'] },
+                  { name: 'Class Assessment, Test Weights & Report Cards', roles: ['admin', 'academics', 'sub_admin', 'teacher'] },
                   { name: 'Daily Attendance Roll Call & Gate Scans', roles: ['admin', 'sub_admin', 'teacher', 'security_driver'] },
                   { name: 'Assignments & Homework Distribution', roles: ['admin', 'teacher'] },
                   { name: 'Parent-Teacher Communication & SMS Dispatch', roles: ['admin', 'sub_admin', 'accountant', 'teacher'] },
-                  { name: 'Student Academic Transcript & Results Inspection', roles: ['admin', 'sub_admin', 'teacher', 'student', 'parent'] },
+                  { name: 'Student Academic Transcript & Results Inspection', roles: ['admin', 'academics', 'sub_admin', 'teacher', 'student', 'parent'] },
                   { name: 'Tuition Fee Payment & Receipt Download', roles: ['admin', 'accountant', 'parent'] },
                   { name: 'Live School Bus GPS Tracking', roles: ['admin', 'parent', 'security_driver'] },
                 ].map((item, idx) => (
                   <tr key={idx} style={{ borderBottom: '1px solid var(--border-color)', background: idx % 2 === 0 ? '#fff' : '#fcfcfd' }}>
                     <td style={{ padding: '12px 16px', fontWeight: 700, color: 'var(--text-color)' }}>{item.name}</td>
-                    {['admin', 'sub_admin', 'accountant', 'teacher', 'student', 'parent'].map(r => {
+                    {['admin', 'sub_admin', 'academics', 'accountant', 'teacher', 'student', 'parent'].map(r => {
                       const hasAccess = item.roles.includes(r);
                       return (
                         <td key={r} style={{ padding: '12px 16px', textAlign: 'center' }}>
@@ -1275,7 +1278,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
                 />
               </div>
 
-              <div>
+              {createForm.role !== 'academics' && <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
                   Main Class {creatingTeacher ? '*' : ''}
                 </label>
@@ -1321,7 +1324,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
                     </select>
                   </label>}
                 </>}
-              </div>
+              </div>}
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Full Legal Name *</label>

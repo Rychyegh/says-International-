@@ -42,7 +42,7 @@ export default function Topbar({ activePortal, isAuthed, onSignOut, adminRole })
     ? (signedInName || 'Staff')
     : (signedInName || (isSubAdmin && activePortal === 'admin' ? 'Sub-Admin Officer' : (defaultUser.name || currentInfo.label)));
   const userRole = activePortal === 'admin'
-    ? (isSubAdmin ? 'Sub-Administrator' : currentAdminRole === 'head_admin' ? 'Head Administrator' : 'Administrator')
+    ? (currentAdminRole === 'academics' ? 'Academics' : isSubAdmin ? 'Sub-Administrator' : currentAdminRole === 'head_admin' ? 'Head Administrator' : 'Administrator')
     : (authUser?.role
       ? (authUser.role.charAt(0).toUpperCase() + authUser.role.slice(1))
       : defaultUser.role);
@@ -127,7 +127,7 @@ export default function Topbar({ activePortal, isAuthed, onSignOut, adminRole })
 
         {/* Middle section - Universal Search Bar & Portal Badge */}
         <div className="topbar__middle">
-          {isAuthed && <DashboardSearch activePortal={activePortal} />}
+          {isAuthed && <DashboardSearch adminRole={currentAdminRole} activePortal={activePortal} />}
 
         </div>
 

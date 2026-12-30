@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
-import { usePortalData } from '../../data/PortalStore';
+import { billingError } from '../../lib/savedInvoiceList';
 import { api } from '../../services/api';
 import { billEditorTotals } from '../../lib/billEditorTotals';
 import { savedBillItems } from '../../lib/savedBillItems';
@@ -9,7 +9,6 @@ import { money } from '../../lib/accountingRules';
 import './SavedBillManager.css';
 
 function FeePicker({ bill, items, optional, onAdd, onClose }) {
-  const { onboardedStudents = [] } = usePortalData();
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState('');
   const label = optional ? 'optional fee' : 'compulsory fee';
@@ -31,13 +30,7 @@ function FeePicker({ bill, items, optional, onAdd, onClose }) {
   let choices = [], message = error;
   if (snapshot) {
     try {
-      // Some invoice projections only include the parent class.
-      const id = bill.studentUuid || bill.studentId;
-      const learner = id && onboardedStudents.find(student =>
-        [student.studentUuid, student.id, student.studentId].includes(id) &&
-        student.level === bill.classLevel);
-      const classSection = bill.classSection || learner?.classSection;
-      choices = billFeeChoices(snapshot, { ...bill, classSection }, optional, items);
+      choices = billFeeChoices(snapshot, bill, optional, items);
     }
     catch (err) { message = err.message; }
   }
@@ -60,6 +53,7 @@ export default function BillItemEditor({ bill, onSaved, onConflict }) {
   const original = savedBillItems(bill);
   const [items, setItems] = useState(() => original);
   const [reason, setReason] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [verify, setVerify] = useState(false);
   const [key, setKey] = useState(() => crypto.randomUUID());
   const change = fn => {setItems(fn); setKey(crypto.randomUUID());};
   useEffect(() => {
@@ -75,10 +69,28 @@ export default function BillItemEditor({ bill, onSaved, onConflict }) {
     event.preventDefault(); if (busy || unavailable) return;
     if (reason.trim().length < 3) {setError('Enter a reason with at least 3 characters.'); return;}
     setBusy(true); setError('');
-    try { await api.reviseBillItems(bill.id,{expected_version:bill.version,reason:reason.trim(),items:items.map(item=>({...item,amount:Number(item.amount)}))},key); await onSaved(); }
-    catch(err) {
-      if ([404,409].includes(err.status)) await onConflict?.().catch(()=>{});
-      setError(/historical line.*posting account/i.test(err.message) ? 'Changes were not saved. An existing bill item has no verified active accounting account. Accounts must reconcile its original posting account on the server before this bill can be edited. Your entered changes are still shown here.' : err.message);} finally {setBusy(false);}
+    try {
+      if (verify) {
+        await onConflict?.(bill);
+        setVerify(false);
+      }
+      const result = await api.reviseBillItems(bill.id, {
+        expected_version:bill.version, reason:reason.trim(),
+        items:items.map(item=>({...item,amount:Number(item.amount)}))
+      },key);
+      await onSaved(result.invoice || result.data.invoice);
+    } catch(err) {
+      const uncertain = !err.status || err.status >= 500;
+      setVerify(uncertain || [404,409].includes(err.status));
+      let message = billingError(err);
+      if (uncertain || [404,409].includes(err.status)) {
+        try {
+          await onConflict?.(bill);
+          if (uncertain) message += ' The saved version is unchanged. You can retry.';
+        } catch (check) { message += ' ' + billingError(check); }
+      }
+      setError(message);
+    } finally {setBusy(false);}
   }}>
     <div className="be-intro"><h3>Bill items</h3><p>Change an amount or add a saved fee from Rates & Schedule.</p></div>
     {unavailable && <p className="bm-warning" role="alert">{!original.length ? 'This record has no saved fee breakdown. Ask the backend administrator to restore its invoice items before editing.' : 'This bill is missing its revision version. The backend must return it before changes can be saved.'}</p>}

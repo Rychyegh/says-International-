@@ -1,3 +1,4 @@
+import { academicAdminPages } from '../lib/sessionVerification.js';
 import BulkScoreReview, { useScoreSelection } from '../components/Academic/BulkScoreReview';
 import { reportClass } from '../lib/terminalReportRecords';
 import TermEnrolmentVerification from '../components/Academic/TermEnrolmentVerification';
@@ -184,15 +185,17 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
   }
   const [scoreOrder, setScoreOrder] = useState('asc');
   const [scoreTarget, setScoreTarget] = useState(null);
-  const [activeNav, setActiveNavState] = useState(() => {
-    return localStorage.getItem('says_admin_active_nav') || 'Dashboard';
-  });
+  const academicsOnly = initialAdminRole === 'academics';
+  const navKey = academicsOnly ? 'says_academics_active_nav' : 'says_admin_active_nav';
+  const [requestedNav, setActiveNavState] = useState(() => localStorage.getItem(navKey) || 'Dashboard');
+  const activeNav = academicsOnly && !academicAdminPages.includes(requestedNav) ? 'Dashboard' : requestedNav;
 
   const setActiveNav = (nav) => {
+    if (academicsOnly && !academicAdminPages.includes(nav)) return;
     setReviewOpen(false);
     setActiveNavState(nav);
     try {
-      localStorage.setItem('says_admin_active_nav', nav);
+      localStorage.setItem(navKey, nav);
     } catch (e) {}
   };
 
@@ -200,6 +203,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
     const handleNavEvent = (e) => {
       if (e.detail?.portal === 'admin' && e.detail?.nav) {
         setActiveNav(e.detail.nav);
+        if (academicsOnly) return;
         if (e.detail.scoreId) {
           setAcademicSimsModal(null);
           clearScoreFilters();
@@ -213,7 +217,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
     };
     window.addEventListener('says_navigate', handleNavEvent);
     return () => window.removeEventListener('says_navigate', handleNavEvent);
-  }, []);
+  }, [academicsOnly]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [viewingRecordStudent, setViewingRecordStudent] = useState(null);
@@ -234,9 +238,9 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
   const [transcriptTermFilter, setTranscriptTermFilter] = useState('Term 1 · 2026');
   const [viewingTranscriptStudent, setViewingTranscriptStudent] = useState(null);
   // App supplies this only after verifying the current server session.
-  const adminRole = ['head_admin', 'sub_admin'].includes(initialAdminRole) ? initialAdminRole : null;
+  const adminRole = ['head_admin', 'sub_admin', 'academics'].includes(initialAdminRole) ? initialAdminRole : null;
 
-  const canVerify = initialAdminRole !== 'sub_admin' && canReviewEnrolments(getAuthUser());
+  const canVerify = initialAdminRole === 'head_admin' && canReviewEnrolments(getAuthUser());
   function openExams(tab='individual') {
     setExamTab(tab);
     setActiveNav('Register for Exams');
@@ -369,6 +373,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
 
   const [livePVAlert, setLivePVAlert] = useState(null);
   useEffect(() => {
+    if (adminRole !== 'head_admin') return;
     const handlePVSubmitted = (e) => {
       const detail = e.detail;
       if (detail && detail.notif) {
@@ -378,7 +383,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
     };
     window.addEventListener('rcis_pv_submitted', handlePVSubmitted);
     return () => window.removeEventListener('rcis_pv_submitted', handlePVSubmitted);
-  }, []);
+  }, [adminRole]);
 
   // Dynamic Levels & Subjects
   const defaultClassLevels = [
@@ -1079,7 +1084,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontWeight: 800, fontSize: 13, color: ADMIN_BG }}>Admin Portal</div>
               <span style={{ fontSize: 10, fontWeight: 900, padding: '3px 8px', borderRadius: 4, background: adminRole === 'head_admin' ? '#4a1d6e' : '#0284c7', color: '#fff' }}>
-                {adminRole === 'head_admin' ? '👑 HEAD ADMIN' : '🛡️ SUB ADMIN'}
+                {academicsOnly ? 'ACADEMICS' : adminRole === 'head_admin' ? '👑 HEAD ADMIN' : '🛡️ SUB ADMIN'}
               </span>
             </div>
             <div style={{ fontSize: 11, color: '#6b21a8', marginTop: 4, fontWeight: 600 }}>
@@ -1095,6 +1100,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           </div>
           <span className="sidebar-section-label">Management</span>
           {NAV.filter(item => {
+            if (academicsOnly) return academicAdminPages.includes(item.label);
             if (item.label === 'Student Receipts') return adminRole === 'head_admin';
             if (adminRole === 'head_admin') {
               return item.label !== 'Submit PV Request';
@@ -1176,7 +1182,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           </section>}
 
           {/* Live PV Submission Toast Alert */}
-          {livePVAlert && adminRole !== 'sub_admin' && (
+          {livePVAlert && adminRole === 'head_admin' && (
             <div style={{
               padding: '14px 18px',
               background: 'linear-gradient(135deg, #4a1d6e, #7c3ac8)',
@@ -1258,7 +1264,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           )}
 
           {/* Persistent Action Required PV Banner for Headmaster */}
-          {pendingPVCount > 0 && adminRole !== 'sub_admin' && activeNav !== 'Pre-Audit & Approve PV' && (
+          {pendingPVCount > 0 && adminRole === 'head_admin' && activeNav !== 'Pre-Audit & Approve PV' && (
             <div style={{
               background: '#fdf4ff',
               border: '1.5px solid #d8b4fe',
@@ -1362,7 +1368,22 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           )}
 
           {/* ── DASHBOARD ── */}
-          {activeNav === 'Dashboard' && (
+          {activeNav === 'Dashboard' && academicsOnly && (
+            <section className="animate-fade-up">
+              <div className="page-header">
+                <h1 className="page-header__title">Academic Dashboard</h1>
+                <p className="page-header__subtitle">Results pending review · {pendingResultsCount}</p>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                {NAV.filter(item => item.label !== 'Dashboard' && academicAdminPages.includes(item.label)).map(item => (
+                  <button key={item.label} type="button" className="academic-button" onClick={() => setActiveNav(item.label)}>
+                    {item.icon} {item.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {activeNav === 'Dashboard' && !academicsOnly && (
             <div className="animate-fade-up">
               <div className="page-header">
                 <p className="page-header__eyebrow" style={{ color: ADMIN_ACCENT }}>
@@ -2590,7 +2611,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                   >
                     <Plus size={15} /> Open Score Sheet [Entry]
                   </button>
-                  <button
+                  {!academicsOnly && <button
                     type="button"
                     onClick={() => openExams()}
                     style={{
@@ -2600,7 +2621,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                     }}
                   >
                     <FileCheck size={15} /> Register Candidates for Exams
-                  </button>
+                  </button>}
                 </div>
               </div>
               {canVerify && <TermEnrolmentVerification {...reviewProps} compact onOpen={()=>openVerification()}/>}
@@ -2609,7 +2630,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
               {/* Quick Launch Cards */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 24 }}>
                 {[
-                  {
+                  !academicsOnly && {
                     title: 'Register for Exams',
                     badge: 'Exams',
                     color: '#3b82f6',
@@ -2637,7 +2658,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                     desc: 'Access term averages, student remarks, and exportable result rosters.',
                     action: () => setActiveNav('Transcripts & Results')
                   }
-                ].map((card) => (
+                ].filter(Boolean).map((card) => (
                   <div
                     key={card.title}
                     onClick={card.action}
@@ -2689,16 +2710,16 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {[
-                      { label: 'Register for Exams', action: () => setActiveNav('Register for Exams') },
+                      !academicsOnly && { label: 'Register for Exams', action: () => setActiveNav('Register for Exams') },
                       { label: 'Prepare Exams Score', action: () => setAcademicSimsModal('Score Sheet [Entry]') },
                       { label: 'Score Sheet [Entry]', action: () => setAcademicSimsModal('Score Sheet [Entry]') },
                       { label: 'Creche Terminal Evaluation', action: () => setAcademicSimsModal('Creche Terminal Evaluation') },
                       { label: 'View Pending Test Results', action: () => setAcademicSimsModal('View Pending Test Results') },
-                      { label: 'View registered students per class/Sub class per semester', action: () => setActiveNav('Student Roster') },
+                      !academicsOnly && { label: 'View registered students per class/Sub class per semester', action: () => setActiveNav('Student Roster') },
                       { label: 'View Un-Authorised Lists of Creche Progress Reports', action: () => setAcademicSimsModal('View Un-Authorised Lists of Creche Progress Reports') },
                       { label: 'Prepare Creche Progressive Reports', action: () => setAcademicSimsModal('Creche Terminal Evaluation') },
                       { label: 'Pre-audit & approve exams scores', action: () => setAcademicSimsModal('Pre-audit & approve exams scores') }
-                    ].map((item) => (
+                    ].filter(Boolean).map((item) => (
                       <button
                         key={item.label}
                         type="button"
@@ -2843,7 +2864,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                 </div>
               </div>
 
-              {/* Results Moderation & Approval Board — open to Head Admin and Sub-Admin */}
+              {/* Results Moderation & Approval Board */}
               <div className="panel" style={{ marginBottom: 24, border: '2px solid #e9d5ff' }}>
                 <div className="panel__header" style={{ background: '#f3e8ff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <h2 className="panel__title" style={{ color: '#4c1d95', display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2901,7 +2922,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                         <th>Total</th>
                         <th>Grade</th>
                         <th>Approval Status</th>
-                        <th style={{ textAlign: 'right' }}>{adminRole === 'sub_admin' ? 'Sub-Admin Action' : 'Academic Head Action'}</th>
+                        <th style={{ textAlign: 'right' }}>{academicsOnly ? 'Academics Action' : adminRole === 'sub_admin' ? 'Sub-Admin Action' : 'Academic Head Action'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2955,7 +2976,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                                 <button disabled={scoreSelection.busy}
                                   onClick={async () => {
                                     try {
-                                    const approver = adminRole === 'sub_admin' ? 'Sub-Admin' : 'Academic Head';
+                                    const approver = academicsOnly ? 'Academics' : adminRole === 'sub_admin' ? 'Sub-Admin' : 'Academic Head';
                                     await approveResult(r.id, approver);
                                     setSuccessMsg(`Exam result for ${r.studentName || r.subject} APPROVED by ${approver}.`);
                                     setTimeout(() => setSuccessMsg(''), 5000);
@@ -3187,7 +3208,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           )}
 
           {/* ── PAY PV (HEAD ADMIN ONLY DISBURSEMENT DESK) ── */}
-          {(activeNav === 'Pay PV' || activeNav === 'Pay PV (Disbursement)') && adminRole !== 'sub_admin' && (
+          {(activeNav === 'Pay PV' || activeNav === 'Pay PV (Disbursement)') && adminRole === 'head_admin' && (
             <div className="animate-fade-up">
               <PayPVForm />
             </div>

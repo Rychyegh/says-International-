@@ -101,9 +101,10 @@ function AppRoutes() {
         if (role === 'sub_admin') {
           const profile = await api.getBillingProfile().catch(() => null);
           if (seq !== generation || current !== getAuthToken()) return;
-          const assignment = profile?.role === role && (!profile.id || profile.id === user.id)
-            ? profile.main_class ?? profile.mainClass : null;
-          user.main_class = user.mainClass = assignment || '';
+          const valid = profile?.role === role && (!profile.id || profile.id === user.id) && profile.is_active !== false;
+          user.billing_all_classes = valid && profile.billing_all_classes === true;
+          const assignment = valid ? profile.main_class ?? profile.mainClass : null;
+          user.main_class = user.mainClass = assignment === '@billing:creche-basic9:v1' ? '' : assignment || '';
         }
         if (JSON.stringify(user) !== JSON.stringify(previous)) setAuthUser(user);
         setSessionError('');

@@ -1182,6 +1182,8 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
   if (delegated && (!assignment || (schoolWide ? !categories.length : !assignedCategory) || allocationIssue)) return <section className="billing-setup">
     <p role="alert">{setup.busy ? 'Checking billing permissions…' : setup.error || (assignment ? 'Check the active billing class with the Head Admin.' : unassigned)}</p>
     <button type="button" disabled={setup.busy} onClick={setup.reload}>Refresh billing setup</button>
+    {!setup.busy && setup.error !== unassigned && <button type="button" onClick={()=>setEditingSavedBills(true)}>Edit saved bills</button>}
+    {editingSavedBills && <SavedBillManager delegated period={period} onClose={()=>setEditingSavedBills(false)}/>}
   </section>;
   return (
     <div className="fee-structure-container">
@@ -1229,7 +1231,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
           </div>
         </div>
 
-        {editingSavedBills && <SavedBillManager allowedBills={delegated ? studentFees.filter(row=>liveClassStudents.some(student=>[student.studentUuid,student.id,student.studentId].filter(Boolean).map(String).includes(String(row.studentUuid || row.studentId)))) : undefined} onClose={() => setEditingSavedBills(false)} onPrepareBill={bill => {setEditingSavedBills(false);const student = onboardedStudents.find(s => [s.id,s.studentId].filter(Boolean).some(id => String(id) === String(bill.studentId)));if (student) handleSelectStudentForBill(student);else setActiveBillingView('single_student');}}/>}
+        {editingSavedBills && <SavedBillManager delegated={delegated} period={period} onClose={() => setEditingSavedBills(false)} onPrepareBill={bill => {setEditingSavedBills(false);const student = onboardedStudents.find(s => [s.id,s.studentId].filter(Boolean).some(id => String(id) === String(bill.studentId)));if (student) handleSelectStudentForBill(student);else setActiveBillingView('single_student');}}/>}
         <div className="fee-header-actions no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="fee-btn fee-btn-edit-saved" onClick={() => setEditingSavedBills(true)}><Edit3 size={15}/> Edit saved bills</button>
           <button

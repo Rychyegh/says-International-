@@ -275,7 +275,7 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
             </button>
           )}
 
-          {['head_admin','sub_admin'].includes(authUser.role) && <button
+          {['head_admin','sub_admin','academics'].includes(authUser.role) && <button
             type="button"
             onClick={() => setShowManualSubmitModal(prev => !prev)}
             style={{
@@ -691,7 +691,7 @@ export function LecturerGrades({ initialTarget, onOpenScoreSheet, assignedClasse
         </section>
 
       {/* OPTIONAL MANUAL RESULT SUBMISSION MODAL */}
-      {showManualSubmitModal && ['head_admin','sub_admin'].includes(authUser.role) && <AcademicSettingsManager gradingOnly onClose={() => setShowManualSubmitModal(false)} />}
+      {showManualSubmitModal && ['head_admin','sub_admin','academics'].includes(authUser.role) && <AcademicSettingsManager gradingOnly onClose={() => setShowManualSubmitModal(false)} />}
     </div>
   );
 }

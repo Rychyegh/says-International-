@@ -38,7 +38,7 @@ test('single and bulk require a saved class, accounts, scope, period and catalog
   }
 });
 
-test('legacy school-wide flag cannot bypass billing allocation',async()=>{
+test('authenticated school-wide grant takes precedence and a marker alone grants nothing',async()=>{
   const {billingClass,schoolGrant,allBillingClasses}=await import('../src/lib/billingSetup.js');
   const user={role:'sub_admin',main_class:schoolGrant,billing_all_classes:true};
   assert.equal(billingClass(user),allBillingClasses);
@@ -46,8 +46,8 @@ test('legacy school-wide flag cannot bypass billing allocation',async()=>{
   assert.equal(billingClass({...user,billing_all_classes:false}),'');
   for (const name of ['Creche','Nursery 2','KG 1A','Basic 9B']) assert.ok(coversClass(billingClass(user),name));
   assert.ok(!coversClass(billingClass(user),'Basic 10'));
-  assert.equal(billingClass({role:'sub_admin',billing_all_classes:true}),'');
-  assert.equal(billingClass({role:'sub_admin',billing_all_classes:true,mainClass:'Basic 1A'}),'Basic 1A');
+  assert.equal(billingClass({role:'sub_admin',billing_all_classes:true}),allBillingClasses);
+  assert.equal(billingClass({role:'sub_admin',billing_all_classes:true,mainClass:'Basic 1A'}),allBillingClasses);
   assert.ok(!coversClass('Basic 1A','Basic 1B'));
   assert.ok(coversClass('Basic 1','Basic 1B'));
 });

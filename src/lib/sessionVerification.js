@@ -5,8 +5,12 @@ export function isSessionVerificationError(error) {
   return ['SESSION_VERIFICATION_REQUIRED', 'SECOND_FACTOR_REQUIRED'].includes(code)
     || /complete (?:server-side |session )?(?:pin |session )?verification|(?:pin|second.factor|session) verification (?:is )?required/i.test(String(error.message || payload.detail || ''));
 }
+export const academicAdminPages = Object.freeze([
+  'Dashboard', 'Academics', 'Academic Settings', 'Transcripts & Results'
+]);
+
 export function sessionRoleAllowed(portal, role) {
-  if (portal === 'admin') return ['head_admin', 'sub_admin'].includes(role);
+  if (portal === 'admin') return ['head_admin', 'sub_admin', 'academics'].includes(role);
   if (portal === 'accountant') return ['accountant', 'head_admin'].includes(role);
   if (portal === 'teacher') return ['teacher', 'subject_teacher', 'class_teacher', 'preschool_teacher', 'preschool_head'].includes(role);
   return ['student', 'parent'].includes(portal) && portal === role;

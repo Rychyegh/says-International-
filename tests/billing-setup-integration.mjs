@@ -9,13 +9,13 @@ const base=process.env.TEST_BASE_URL || 'http://127.0.0.1:5184';
 const settings={academicYear:'2026/2027',academicTerm:'Term 1'};
 const head={id:randomUUID(),role:'head_admin'};
 const sub={id:randomUUID(),role:'sub_admin',full_name:'Synthetic Assistant',phone:'0241234567',
-  email:'assistant@example.test',is_active:true,billing_all_classes:true,billing_class_supported:true};
+  email:'assistant@example.test',is_active:true,billing_all_classes:false,billing_class_supported:true};
 const students=['A','A','B'].map((letter,i)=>({id:randomUUID(),full_name:'Learner '+i,student_id_code:'TEST-'+i,
   class_level:'Basic 1',class_section:'Basic 1'+letter,status:'Active'}));
 const rates={baseBill:[{id:'T',details:'Tuition',amount:321,account_code:'INC'}],optionalBills:[{id:'bus',details:'Bus',amount:50}]};
 let snapshot={...settings,version:1,feeSchedule:{'Basic 1':rates},stationerySchedule:[{classLevel:'Basic 1',amount:2}]};
 const errors=[],fees=[],writes=[],checks=[],alerts=[];
-let ready=true;
+let ready=true, failList=false, retryKey;
 page.setDefaultTimeout(8000);
 page.on('pageerror',e=>errors.push(e.stack));
 page.on('dialog',d=>{alerts.push(d.message());return d.accept();});
@@ -32,7 +32,7 @@ await page.route('**/*',async route=>{
   if(path==='/users')json=[sub];
   if(path==='/users/me')json=sub;
   if(path==='/users/'+sub.id){
-    if(write){writes.push(req.postDataJSON());Object.assign(sub,req.postDataJSON());}
+    if(write){writes.push(req.postDataJSON());Object.assign(sub,req.postDataJSON());sub.billing_all_classes=sub.main_class==="@billing:creche-basic9:v1";}
     json={user:sub};
   }
   if(path==='/finance/accounting/accounts')json={items:[{code:'INC',type:'income',status:'active'}]};
@@ -56,12 +56,21 @@ await page.route('**/*',async route=>{
     const body=req.postDataJSON();
     assert.ok(req.headers()['idempotency-key']);
     assert.equal(body.expected_version,1);
+    assert.equal(body.items[1].catalog_item_id,'trip');
+    assert.equal(body.items[2].catalog_item_id,'lab');
+    if (!retryKey) {retryKey=req.headers()['idempotency-key'];return route.fulfill({status:500,json:{detail:'Interrupted'}});}
+    assert.equal(req.headers()['idempotency-key'],retryKey);
     assert.equal(body.reason,'Correct tuition');
     assert.deepEqual(body.items.map(i=>i.amount),[300,65,12]);
     Object.assign(fees[0],{items_breakdown:body.items,billed_amount:377,balance:327,version:2});
     json={invoice:fees[0]};
   }
-  if(path==='/finance/fees')json={studentFees:fees};
+  if(path==='/finance/fees'){
+    const filtered=url.searchParams.has('academic_year');
+    if(filtered && failList) return route.fulfill({status:403,json:{detail:'Scope revoked'}});
+    const visible=fees.filter(f=>sub.billing_all_classes || sub.main_class===f.class_level || (f.class_section && f.class_section===sub.main_class));
+    json={studentFees:filtered ? visible.filter(f=>f.academic_year===url.searchParams.get('academic_year') && f.term===url.searchParams.get('term')) : visible};
+  }
   if(path==='/finance/bills/student' && req.method()==='POST'){
     const bill=req.postDataJSON();
     assert.equal(bill.due_date,today);
@@ -80,7 +89,7 @@ await page.route('**/*',async route=>{
     assert.ok(checks.some(q=>q.student_id===bill.student_id));
     status=201;
     json={id:randomUUID(),invoice_id:randomUUID(),total_billed:bill.total_payable};
-    fees.push({...bill,class_section:undefined,id:json.invoice_id,billed_amount:bill.total_payable,paid_amount:50,balance:bill.total_payable-50,version:1});
+    fees.push({...bill,id:json.invoice_id,billed_amount:bill.total_payable,paid_amount:50,balance:bill.total_payable-50,version:1});
   }
   await route.fulfill({json,status});
 });
@@ -140,6 +149,39 @@ try {
   assert.equal(sub.main_class,'@billing:creche-basic9:v1');
   await open(sub);
   await page.getByText(/Assigned billing class · All classes/).waitFor();
+  const historical={invoice_id:randomUUID(),id:randomUUID(),student_id:randomUUID(),student_name:'EXAMPLE LEARNER',
+    student_code:'HIST-123',class_level:'Kindergarten 1',class_section:null,academic_year:'2026/2027',term:'Term 1',
+    created_by_id:head.id,version:3,billed_amount:800,paid_amount:500,balance:300,
+    items_breakdown:Array.from({length:8},(_,i)=>({id:randomUUID(),details:'Charge '+i,amount:100,is_optional:i===7,account_id:randomUUID()}))};
+  fees.push(historical,
+    {...historical,invoice_id:randomUUID(),student_name:'Other unpaid',paid_amount:0,balance:800,created_by_id:randomUUID()},
+    {...historical,invoice_id:randomUUID(),student_name:'Other paid',paid_amount:800,balance:0,created_by_id:null});
+  sub.billing_all_classes=false;
+  sub.main_class='Kindergarten 1';
+  await button('Edit saved bills').click();
+  await manager.getByText(/Historical bill/).first().waitFor();
+  assert.equal(await manager.locator('tbody tr').count(),3);
+  sub.billing_all_classes=true;
+  sub.main_class='@billing:creche-basic9:v1';
+  await manager.getByRole('button',{name:'Refresh',exact:true}).click();
+  await manager.getByText(/Historical bill/).first().waitFor();
+  await manager.getByLabel('Filter class').selectOption('Kindergarten 1');
+  assert.equal(await manager.getByLabel('Filter section').inputValue(),'');
+  for(const q of ['EXAMPLE LEARNER','  learner   Example ','exam','hist-123']){
+    await manager.getByLabel('Find student or bill').fill(q);
+    assert.equal(await manager.locator('tbody tr').count(),1);
+  }
+  await button('Edit bill for EXAMPLE LEARNER').click();
+  assert.equal(await manager.locator('.be-line').count(),8);
+  assert.match(await manager.locator('.be-totals').last().innerText(),/800\.00[\s\S]*500\.00[\s\S]*300\.00/);
+  await button('Back to saved bills').click();
+  failList=true;
+  await manager.getByRole('button',{name:'Refresh',exact:true}).click();
+  await manager.getByText(/Billing access denied/).waitFor();
+  assert.equal(await manager.locator('.bm-empty').count(),0);
+  failList=false;
+  await button('Close bill manager').click();
+  fees.splice(0);
   await button('Basic 1B').click();
   await button('Basic 1A').click();
   ready=true;
@@ -218,8 +260,14 @@ try {
   assert.ok(await button('Save bill changes').isDisabled());
   await page.getByPlaceholder(/Reason for changes/).fill('Correct tuition');
   await button('Save bill changes').click();
+  await page.getByText(/saved version is unchanged/).waitFor();
+  assert.equal(await page.getByLabel('Item 1 amount').inputValue(),'300');
+  await button('Save bill changes').click();
   await page.getByText(/Bill saved. The latest/).waitFor();
   assert.equal(fees[0].version,2);
+  assert.equal(fees.length,2);
+  await button('Close bill manager').click();
+  await page.waitForFunction(()=>window.testStore.studentFees.some(f=>f.version===2 && f.balance===327 && f.paidAmount===50));
   await open(sub);
   await button('Edit saved bills').click();
   await button(/Edit bill for/).first().click();

@@ -12,6 +12,7 @@ import {
   Navigation, MessageCircle, CalendarDays, BookOpenCheck, Clock,
   ChevronRight, Compass
 } from 'lucide-react';
+import { academicAdminPages } from '../../lib/sessionVerification.js';
 import { SEARCH_CATALOG } from './searchCatalog';
 import './DashboardSearch.css';
 
@@ -52,7 +53,7 @@ const ICON_MAP = {
   Clock: <Clock size={16} />
 };
 
-export default function DashboardSearch({ activePortal }) {
+export default function DashboardSearch({ activePortal, adminRole }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
@@ -96,9 +97,13 @@ export default function DashboardSearch({ activePortal }) {
   // Only surface functions that belong to the portal the user is signed in to
   const classTeacher = isClassTeacherAccount(getAuthUser() || {});
   const allowPayslips = canReadOwnSlip(getAuthUser()?.role);
+  const academicOnly = activePortal === 'admin' && adminRole === 'academics';
   const portalItems = useMemo(
-    () => (activePortal ? SEARCH_CATALOG.filter((item) => item.portal === activePortal && (item.id !== 'tea-attendance' || classTeacher) && (item.id !== 'tea-payslips' || allowPayslips)) : []),
-    [activePortal, allowPayslips, classTeacher]
+    () => academicOnly ? academicAdminPages.map(nav => ({
+      id: 'academics-' + nav, title: nav, nav, portal: 'admin',
+      portalLabel: 'Admin Portal', portalColor: '#4a1d6e', description: 'Open ' + nav
+    })) : (activePortal ? SEARCH_CATALOG.filter((item) => item.portal === activePortal && (item.id !== 'tea-attendance' || classTeacher) && (item.id !== 'tea-payslips' || allowPayslips)) : []),
+    [academicOnly, activePortal, allowPayslips, classTeacher]
   );
 
   const portalLabel = portalItems[0]?.portalLabel || 'this portal';
@@ -187,7 +192,7 @@ export default function DashboardSearch({ activePortal }) {
 
     // Save target activeNav in localStorage for that portal
     try {
-      localStorage.setItem(`says_${item.portal}_active_nav`, item.nav);
+      localStorage.setItem(academicOnly ? 'says_academics_active_nav' : `says_${item.portal}_active_nav`, item.nav);
       if (item.tab) {
         if (item.portal === 'admin') {
           localStorage.setItem('says_admin_onboard_tab', item.tab);
