@@ -15,7 +15,8 @@ const browser = await chromium.launch({executablePath:process.env.CHROME_EXECUTA
 try {
   const page = await browser.newPage();
   await page.addInitScript(()=>{ window.printCount=0; window.print=()=>{ window.printCount++; }; });
-  const errors = [], requests = [];
+  const errors = [], requests = [], rosterRequests = [];
+  let releaseSlow;
   page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(45000);
   page.on('pageerror', e => {errors.push(e.message); console.error(e.message);});
   const learner = {id:randomUUID(),student_id_code:'TEST-001',full_name:'Test Learner',class_level:'Basic 1',sub_class:'Basic 1A'};
@@ -37,7 +38,16 @@ try {
       if (route.request().method()==='PUT') settings={...settings,...route.request().postDataJSON(),version:2};
       json=settings;
     }
-    if (path === '/students') json=[learner];
+    if (path === '/students') {
+      const level = url.searchParams.get('class_level');
+      rosterRequests.push(level);
+      if (level === 'Basic 2' && !releaseSlow) return new Promise(resolve=>{
+        releaseSlow = () => resolve(route.fulfill({json:[]}));
+      });
+      if (level === 'Basic 3' && rosterRequests.filter(v=>v===level).length===1)
+        return route.fulfill({status:400,json:{detail:'Test failure'}});
+      json=[learner,{...learner,id:randomUUID(),student_id_code:'TEST-002',full_name:'Other Learner',class_level:'Basic 2',sub_class:'Basic 2B'}];
+    }
     if (path === '/academic/catalog/subjects') json=['Music','English'];
     if (path === '/exams/registrations') json=[{id:'reg',student_id:learner.id,class_level:'Basic 1',
       sub_class:'Basic 1A',term:'Term 1',academic_year:'2026/2027',subjects:['Music'],score_entry_ready:true}];
@@ -94,7 +104,30 @@ try {
   await page.getByRole('dialog').getByText('Test Learner').waitFor();
   await page.getByRole('dialog').getByRole('button',{name:'Close'}).click();
   await search.fill('');
-  await page.getByLabel('Filter score sheets by class').selectOption({index:1});
+  assert.deepEqual(rosterRequests,[]);
+  const classes = page.getByLabel('Filter score sheets by class');
+  const slow = page.waitForRequest(req=>req.url().includes('class_level=Basic+2'));
+  await classes.selectOption('Basic 2');
+  await slow;
+  await classes.selectOption('Basic 1');
+  await home.getByText('Basic 1 · 1 student',{exact:true}).waitFor();
+  releaseSlow();
+  await page.evaluate(()=>window.testStore.refreshBackendData());
+  assert.deepEqual(rosterRequests,['Basic 2','Basic 1']);
+  assert.deepEqual(await page.evaluate(()=>window.testStore.onboardedStudents.map(s=>s.fullName)),['Test Learner']);
+  await classes.selectOption('Basic 3');
+  await home.getByRole('button',{name:'Retry'}).click();
+  await home.getByText('Basic 3 · 0 students',{exact:true}).waitFor();
+  await classes.selectOption('');
+  await home.getByText('Enter scores').click();
+  const entry=page.getByRole('dialog');
+  await entry.getByLabel('Class',{exact:true}).selectOption('Basic 2');
+  await entry.getByLabel("Student's Name",{exact:true}).waitFor();
+  await entry.getByLabel('Class',{exact:true}).selectOption('Basic 1');
+  await entry.getByLabel("Student's Name",{exact:true}).waitFor();
+  await entry.getByRole('button',{name:/Close/}).first().click();
+  await home.getByText('Refresh class').click();
+  await home.getByText('Basic 1 · 1 student',{exact:true}).waitFor();
   for(const button of [home.getByText('Enter scores'),...await home.locator('.link').all()]){
     await button.click();
     const dialog=page.getByRole('dialog');
@@ -130,6 +163,15 @@ try {
   await nav.first().click();
   await home.getByText('Review results').click();
   await page.getByText('Export Filtered Results (CSV)').waitFor();
+  const transcriptClass = page.getByLabel('Transcript class',{exact:true});
+  await transcriptClass.selectOption('');
+  assert.ok(await page.getByText('Print Class Results Sheet').isDisabled());
+  assert.ok(await page.getByText('Export Filtered Results (CSV)').isDisabled());
+  await transcriptClass.selectOption('Basic 2');
+  await page.locator('tr').filter({hasText:'Other Learner'}).getByText('View Transcript PDF').waitFor();
+  await transcriptClass.selectOption('Basic 1');
+  await page.locator('tr').filter({hasText:'Test Learner'}).getByText('View Transcript PDF').waitFor();
+  assert.equal(await page.getByText('Other Learner').count(),0);
   const periods=page.locator('select').filter({hasText:'All periods'});
   for (const term of ['Term 1','Term 2']) {
     await periods.selectOption(term+' · 2026/2027');
@@ -168,6 +210,7 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('says_admin_active_nav')), 'Payroll Management');
   assert.ok(requests.includes('/results'));
   assert.doesNotMatch(requests.join(' '), /finance|payroll|users|staff|payment-vouchers|applications|fees|security-alerts/);
+  assert.ok(rosterRequests.every(Boolean));
   for (const role of ['sub_admin','head_admin']) {
     await page.evaluate(() => localStorage.setItem('says_admin_active_nav','Dashboard'));
     await mount(role);

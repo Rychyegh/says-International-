@@ -1,3 +1,4 @@
+import AcademicRosterStatus from '../components/Academic/AcademicRosterStatus';
 import { AcademicHeader, AcademicWork } from '../components/Academic/HeadAcademics';
 import { academicAdminPages, academicRoleLabel } from '../lib/sessionVerification.js';
 import BulkScoreReview, { useScoreSelection } from '../components/Academic/BulkScoreReview';
@@ -129,6 +130,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
     academicSettings,
     semesterRegistrations,
     teacherDirectory,
+    academicRoster,
     classLevels,
     subjects,
     results,
@@ -237,7 +239,8 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
 
   // Transcripts & Class Results state
   const [transcriptSearch, setTranscriptSearch] = useState('');
-  const [transcriptClassFilter, setTranscriptClassFilter] = useState('All');
+  const [adminClassFilter, setTranscriptClassFilter] = useState('All');
+  const transcriptClassFilter = academicRoster?.level ?? adminClassFilter;
   const [transcriptTermFilter, setTranscriptTermFilter] = useState(academicsOnly ? '' : 'Term 1 · 2026');
   const [viewingTranscriptStudent, setViewingTranscriptStudent] = useState(null);
   // App supplies this only after verifying the current server session.
@@ -763,7 +766,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
 
   const filteredTranscriptStudents = (onboardedStudents || []).filter((s) => {
     if (academicsOnly) return [s.fullName, s.studentId, s.guardianName].join(' ').toLowerCase().includes(transcriptSearch.trim().toLowerCase())
-      && (transcriptClassFilter === 'All' || s.level === transcriptClassFilter);
+      && academicRoster?.status === 'ready';
     const matchesSearch =
       s.fullName.toLowerCase().includes(transcriptSearch.toLowerCase()) ||
       s.studentId.toLowerCase().includes(transcriptSearch.toLowerCase()) ||
@@ -2602,11 +2605,12 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           {activeNav === 'Academics' && reviewOpen && canVerify &&
             <TermEnrolmentVerification {...reviewProps} initialTeacherMode={showAssignments} onBack={()=>setReviewOpen(false)}/>}
           {academicsOnly && activeNav === 'Academics' &&
-            <AcademicWork rows={scoreRows} loading={isLoadingBackend || isRefreshingBackend}
+            <AcademicWork roster={academicRoster} rows={scoreRows} loading={isLoadingBackend || isRefreshingBackend}
               open={setAcademicSimsModal} review={sheet=>{
                 clearScoreFilters();
                 if (sheet) {
                   const {year,term,classLabel,subject} = sheet;
+                  academicRoster.selectLevel(classLabel);
                   setReviewPeriod({year,term,classLabel,subject});
                 }
                 setActiveNav('Transcripts & Results');
@@ -2868,6 +2872,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <button
                     type="button"
+                    disabled={academicsOnly && !filteredTranscriptStudents.length}
                     onClick={() => handleExportClassResultsCSV(filteredTranscriptStudents)}
                     style={{
                       padding: '10px 16px', borderRadius: 8, background: '#166534', color: '#fff',
@@ -2880,6 +2885,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
 
                   <button
                     type="button"
+                    disabled={academicsOnly && !filteredTranscriptStudents.length}
                     onClick={() => window.print()}
                     style={{
                       padding: '10px 16px', borderRadius: 8, background: ADMIN_BG, color: '#fff',
@@ -2919,7 +2925,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                       value={scoreSearch} onChange={event => setScoreSearch(event.target.value)}
                       style={{ width: '100%', padding: '10px 12px 10px 36px', borderRadius: 8, border: '1px solid var(--gray-300)' }} />
                   </div>
-                  <select aria-label="Filter uploaded scores by class/subclass" value={scoreClass} onChange={event => {setReviewPeriod(null); setScoreClass(event.target.value);}}
+                  <select aria-label="Filter uploaded scores by class/subclass" value={scoreClass} onChange={event => {setReviewPeriod(null); setScoreClass(event.target.value); academicRoster?.selectLevel(event.target.value);}}
                     style={{ padding: 10, borderRadius: 8, border: '1px solid var(--gray-300)' }}>
                     <option value="">All classes / subclasses</option>
                     {scoreClass && !scoreFilters.classes.includes(scoreClass) && <option value={scoreClass}>{scoreClass}</option>}
@@ -3087,15 +3093,17 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                       🏫 Class / Grade Level
                     </label>
                     <select
+                      aria-label="Transcript class"
                       value={transcriptClassFilter}
-                      onChange={(e) => setTranscriptClassFilter(e.target.value)}
+                      onChange={(e) => academicRoster ? academicRoster.selectLevel(e.target.value) : setTranscriptClassFilter(e.target.value)}
                       style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--gray-300)', fontSize: 13, fontWeight: 700 }}
                     >
-                      <option value="All">{academicsOnly ? 'All classes' : 'All Classes (P1 - SHS 3)'}</option>
-                      {(academicsOnly ? [...new Set(onboardedStudents.map(s=>s.level).filter(Boolean))] : LEVEL_OPTIONS).map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
+                      <option value={academicsOnly ? "" : "All"}>{academicsOnly ? 'Select class' : 'All Classes (P1 - SHS 3)'}</option>
+                      {(academicsOnly ? academicRoster.levels : LEVEL_OPTIONS).map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
                     </select>
                   </div>
 
+                  <AcademicRosterStatus roster={academicRoster}/>
                   {/* Term Filter */}
                   <div style={{ flex: 1, minWidth: 150 }}>
                     <label style={{ display: 'block', fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: 'var(--gray-500)', marginBottom: 4 }}>
@@ -3220,7 +3228,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                       {filteredTranscriptStudents.length === 0 && (
                         <tr>
                           <td colSpan={8} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--gray-500)' }}>
-                            No student transcript records found matching "{transcriptSearch}" in {transcriptClassFilter}.
+                            {academicRoster && academicRoster.status !== "ready" ? "Students will appear here after the class loads." : <>No student transcript records found matching "{transcriptSearch}" in {transcriptClassFilter}.</>}
                           </td>
                         </tr>
                       )}
@@ -4862,7 +4870,8 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                 </div>
 
                 {academicSimsModal === 'Score Sheet [Entry]' ? (
-                  <ScoreSheetEntryForm
+                  academicRoster && !academicRoster.students.length ? <AcademicRosterStatus roster={academicRoster} picker/> :
+                  <ScoreSheetEntryForm key={academicRoster?.level}
                     students={onboardedStudents || []}
                     onClose={() => setAcademicSimsModal(null)}
                   />

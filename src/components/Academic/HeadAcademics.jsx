@@ -1,3 +1,5 @@
+import AcademicRosterStatus from './AcademicRosterStatus';
+import { reportClass } from '../../lib/terminalReportRecords';
 import React, { useMemo, useState } from 'react';
 import { GraduationCap, Settings, Files, LogOut, CalendarDays, Search, Plus, ChevronRight, UserRound, BookOpen, BarChart3, ArrowRight, X } from 'lucide-react';
 import { academicAdminPages, academicRoleLabel } from '../../lib/sessionVerification';
@@ -56,15 +58,15 @@ function groupSheets(rows) {
   return Array.from(groups.values()).sort((a,b)=>Number(b.status==='Pending review')-Number(a.status==='Pending review'));
 }
 
-export function AcademicWork({ rows, open, review, loading }) {
+export function AcademicWork({ roster, rows, open, review, loading }) {
   const [query,setQuery] = useState('');
-  const [level,setLevel] = useState('');
+  const {level,selectLevel:setLevel} = roster;
   const [selected,setSelected] = useState('');
   const sheets = useMemo(()=>groupSheets(rows),[rows]);
   const current = sheets.find(s=>s.key===selected);
-  const classes = [...new Set(sheets.map(s=>s.classLabel).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+  const classes = [...new Set([...roster.levels,...sheets.map(s=>reportClass(s.classLabel).level).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
   const pending = sheets.filter(s=>s.status==='Pending review').length;
-  const filtered = sheets.filter(s=>(!level || level===s.classLabel) &&
+  const filtered = sheets.filter(s=>(!level || level===reportClass(s.classLabel).level) &&
     [s.subject,s.classLabel,s.year,s.term].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="hoa">
     <div className="grid">
@@ -78,6 +80,7 @@ export function AcademicWork({ rows, open, review, loading }) {
             <option value="">All classes</option>{classes.map(c=><option key={c}>{c}</option>)}
           </select>
         </div>
+        <AcademicRosterStatus roster={roster}/>
         <div className="scroll"><table><thead><tr>{['Subject','Class','Students','Status','Action'].map(t=><th key={t}>{t}</th>)}</tr></thead>
           <tbody>{filtered.map(s=><tr key={s.key}>
             <td><strong>{s.subject || 'Unspecified subject'}</strong><small>{[s.year,s.term].filter(Boolean).join(' · ')}</small></td>

@@ -1,3 +1,4 @@
+import { useAcademicRoster } from './useAcademicRoster.js';
 import { academicRoleLabel } from '../lib/sessionVerification.js';
 import {confirmBatch} from '../lib/examAllocation';
 import { ensureTermEnrolment, enrolmentPeriod } from '../lib/termEnrolment';
@@ -1392,10 +1393,16 @@ function readData(enabled) {
     const cached = JSON.parse(sessionStorage.getItem(SNAPSHOT_KEY) || 'null');
     if (cached?.scope === snapshotScope() && Date.now() - cached.savedAt < 30 * 60 * 1000) {
       const records = Object.fromEntries(SNAPSHOT_FIELDS.filter(key => key in cached.records).map(key => [key, cached.records[key]]));
+      if (getAuthUser()?.role === "academics") delete records.onboardedStudents;
       return { ...initial, ...records, lastSyncedAt: new Date(cached.savedAt).toISOString(), isLoadingBackend: false, showingCachedData: true };
     }
   } catch { /* Invalid cache is ignored. */ }
   return initial;
+}
+
+function mapAcademicRows(rows) {
+  return stripCredentials(deduplicateStudents(rows.map(row => mapStudentFromApi({...row, level:row.level || row.class_level || row.classLevel}))
+    .filter(s => isBackendUuid(s.id) && s.is_active !== false && s.status === 'Active')).sort((a,b)=>a.fullName.localeCompare(b.fullName)));
 }
 
 export function PortalDataProvider({ children, enabled = false }) {
@@ -1407,7 +1414,8 @@ export function PortalDataProvider({ children, enabled = false }) {
   const writeLocksRef = useRef(new Set());
   const paymentKeysRef = useRef(new Map());
   const dataRef = useRef(data);
-  dataRef.current = data;
+  const academicRoster = useAcademicRoster(enabled && getAuthUser()?.role === 'academics' && snapshotScope(), data.classLevels, mapAcademicRows);
+  dataRef.current = academicRoster ? {...data, onboardedStudents: academicRoster.students} : data;
   configureGradingBands(data.academicSettings?.gradingBands);
   const setData = useCallback((update) => {
     if (!mountedRef.current) return;
@@ -1521,15 +1529,15 @@ export function PortalDataProvider({ children, enabled = false }) {
         allowed(!academicOnly, () => api.getMessages()),
         allowed(!academicOnly, () => api.getAssignments()),
         allowed(privileged, () => progressive('applications', api.getAllApplications())),
-        role === 'parent' ? progressive('students', api.getMyChildren().then(raw => raw.children || raw.data || raw)) : allowed(staff, () => progressive('students', api.getStudents())),
+        role === 'parent' ? progressive('students', api.getMyChildren().then(raw => raw.children || raw.data || raw)) : allowed(staff && !academicOnly, () => progressive('students', api.getStudents())),
         allowed(privileged || role === "parent" || role === "student", () => progressive('fees', api.getFees())),
         allowed(staff && !academicOnly, () => api.getStaff()),
         allowed(accountAdministration, () => api.listClassTeacherCredentials()),
         allowed(accountAdministration, () => api.getUsers()),
         allowed(privileged, () => api.getDefinedBills()),
         allowed(privileged, () => progressive('payment-vouchers', api.getPaymentVouchers())),
-        allowed(staff, () => api.getSemesterRegistrations()),
-        allowed(staff, async () => {
+        allowed(staff && !academicOnly, () => api.getSemesterRegistrations()),
+        allowed(staff && !academicOnly, async () => {
           if (role !== 'teacher') return api.getExamRegistrations();
           const response = await settingsRequest;
           const settings = response.settings || response.data || response;
@@ -2572,6 +2580,7 @@ export function PortalDataProvider({ children, enabled = false }) {
 
   const value = useMemo(() => ({
     ...data,
+    academicRoster,
     syncDirectoryUser: (user) => {
       const profile = directoryProfileFromUser(user);
       if (!profile?.userId) return;
@@ -2590,7 +2599,7 @@ export function PortalDataProvider({ children, enabled = false }) {
       setData(current => ({ ...current, academicSettings: saved }));
       return saved;
     },
-    onboardedStudents: sortedOnboardedStudents,
+    onboardedStudents: academicRoster?.students ?? sortedOnboardedStudents,
     studentFees: sortedStudentFees,
     refreshBackendData,
     refreshAccounts,
@@ -3493,6 +3502,7 @@ export function PortalDataProvider({ children, enabled = false }) {
       requireLiveDatabase('Saving this score sheet');
       if (!entry.studentId) throw new Error('Select a student before saving scores.');
       const rosterStudent = (dataRef.current.onboardedStudents || []).find(student => [student.id, student.studentUuid, student.studentId].some(id => id && String(id) === String(entry.studentId)));
+      if (academicRoster && !rosterStudent) throw new Error('Select a student from the current class before saving.');
       const studentId = rosterStudent?.studentUuid || rosterStudent?.id || entry.studentId;
       entry = { ...entry, studentId, studentCode: rosterStudent?.studentId !== studentId ? rosterStudent?.studentId : undefined };
       const entryKey = scoreSheetEntryKey(entry);
@@ -4222,7 +4232,7 @@ export function PortalDataProvider({ children, enabled = false }) {
 
       return true;
     },
-  }), [data, refreshBackendData, refreshAccounts, invalidateQueries, performOnboardStudent, syncApplicationsToStudentDatabase]);
+  }), [data, academicRoster, refreshBackendData, refreshAccounts, invalidateQueries, performOnboardStudent, syncApplicationsToStudentDatabase]);
 
   return <PortalDataContext.Provider value={value}>{children}</PortalDataContext.Provider>;
 }

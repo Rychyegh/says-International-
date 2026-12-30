@@ -1,3 +1,4 @@
+import AcademicRosterStatus from './AcademicRosterStatus';
 import { loadReportAttendance, overallGrade, SubjectPerformance } from './TerminalReportDetails';
 import { reportAttendanceText } from '../../lib/reportAttendance';
 import { reportAccess } from '../../lib/reportLifecycle';
@@ -25,8 +26,8 @@ export default function AssessmentReports({ title }) {
 }
 
 function TerminalReports({ title }) {
-  const { onboardedStudents = [], academicSettings = {}, classLevels = [], subjects = [], results = [] } = usePortalData();
-  const [scope, setScope] = useState({ academic_year:academicSettings.academicYear || '', term:academicSettings.academicTerm || '', class_level:'', student_id:'', subject:'' });
+  const { academicRoster, onboardedStudents = [], academicSettings = {}, classLevels = [], subjects = [], results = [] } = usePortalData();
+  const [scope, setScope] = useState({ academic_year:academicSettings.academicYear || '', term:academicSettings.academicTerm || '', class_level:academicRoster?.level || '', student_id:'', subject:'' });
   const [report, setReport] = useState(null), [error,setError] = useState(''), [busy,setBusy] = useState(false);
   const [attendanceError,setAttendanceError] = useState('');
   const lock = useRef(false);
@@ -47,10 +48,17 @@ function TerminalReports({ title }) {
   const type = individual ? 'individual' : yearGroup ? 'class' : /Consolidated/i.test(title) ? 'consolidated' : subject ? 'subject' : 'class';
   const years = unique([academicSettings.academicYear || academicSettings.academic_year,...results.map(r=>r.year || r.academic_year)]).sort().reverse();
   const terms = unique([academicSettings.academicTerm || academicSettings.academic_term,'Term 1','Term 2','Term 3',...results.map(r=>r.term)]);
-  const classes = unique([...catalogNames(classLevels),...onboardedStudents.map(s=>s.level || s.classLevel),...results.map(r=>r.classLevel)]);
+  const classes = unique([...(academicRoster?.levels || []),...catalogNames(classLevels),...onboardedStudents.map(s=>s.level || s.classLevel),...results.map(r=>r.classLevel)]);
   const subjectOptions = unique([...catalogNames(subjects),...results.map(r=>r.subject)]);
   const students = onboardedStudents.filter(s=>!scope.class_level || reportClass(s.level || s.classLevel).level===reportClass(scope.class_level).level);
-  const change = (field,value) => { touched.current.add(field); setScope(s => ({...s,[field]:value,...(field==='class_level'?{student_id:''}:{})})); setReport(null); setError(''); setAttendanceError(''); };
+  const change = (field,value) => {
+    if (field === 'class_level') academicRoster?.selectLevel(value);
+    touched.current.add(field);
+    setScope(s => ({...s,[field]:value,...(field==='class_level'?{student_id:''}:{})}));
+    setReport(null);
+    setError('');
+    setAttendanceError('');
+  };
   const submit = async event => {
     event.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setAttendanceError('');setReport(null);setError('');
     try {
@@ -94,7 +102,8 @@ function TerminalReports({ title }) {
       <label><span><GraduationCap size={15}/>Class level</span><select aria-label="Class level" required value={scope.class_level} onChange={e=>change('class_level',e.target.value)}><option value="">Select class level</option>{classes.map(x=><option key={x}>{x}</option>)}</select></label>
       <label><span><BookOpen size={15}/>Subject</span><select aria-label="Subject" required={subject} value={scope.subject} onChange={e=>change('subject',e.target.value)}><option value="">{subject?'Select subject':'All subjects'}</option>{subjectOptions.map(x=><option key={x}>{x}</option>)}</select></label>
       {individual && <label className="assessment-report-student"><span>Student</span><select aria-label="Student" required value={scope.student_id} onChange={e=>change('student_id',e.target.value)}><option value="">Select student</option>{students.map(s=><option key={s.id || s.studentId} value={s.id || s.studentId}>{s.fullName || s.studentName || s.name}</option>)}</select></label>}
-      <div className="assessment-report-actions"><span>Only approved results appear on reports.</span><button className="assessment-preview-button" disabled={busy}><Search size={16}/>{busy?'Loading results…':'Preview report'}</button></div>
+      <div className="assessment-report-actions"><span>Only approved results appear on reports.</span><button className="assessment-preview-button" disabled={busy || (academicRoster && !students.length)}><Search size={16}/>{busy?'Loading results…':'Preview report'}</button></div>
+      <AcademicRosterStatus roster={academicRoster} onRefresh={()=>change('student_id','')}/>
     </fieldset></form>
     {error && <p role="alert" className="assessment-report-error">{error}</p>}
     {report?.averageWarning && <p role="status" className="assessment-report-error">{report.averageWarning}</p>}

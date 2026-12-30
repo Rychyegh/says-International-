@@ -472,3 +472,6 @@
   .hoa-register .hoa-print-title {display:block}
   .hoa-register .panel__body {overflow:visible!important}
 }
+.academic-roster-status{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 18px;font-size:14px;color:#435169;background:#f5f7fb}
+.academic-roster-status :is(select,button){background:white;color:#49306b;border:1px solid #c8cde1;border-radius:7px;padding:7px 12px;cursor:pointer;font:inherit;font-weight:600}
+@media print{.academic-roster-status{display:none!important}}

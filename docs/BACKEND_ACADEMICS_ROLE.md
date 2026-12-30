@@ -31,6 +31,12 @@ The role uses the school's existing records. Sign-in opens Academics directly. T
 | Academic Settings | `GET /academic/settings` and `PUT /academic/settings` for academic fields only. |
 | Transcripts & Results | Read `GET /results` and score sheets, export and print. Use `PATCH /results/{id}/status` for approval or decline and `POST /sims/test-results/{id}/publish` for eligible submissions. |
 
+**Head of Academics roster loading**
+
+The `academics` role opens Academics without requesting the full student roster. Sign-in and background refresh still load results and score sheets for school-wide review. Selecting a class requests `GET /api/v1/students?class_level=Basic+1` for that level, including its sections. Score entry requests exam registrations by class and period. Subject reports can also specify a section, year and term.
+
+Apply school and role authorization before filtering students. Return active student IDs, display codes, names, class levels and sections. Pagination totals must reflect the filtered list. A class with no students should return an empty list. The client discards late responses, offers a class-specific retry on failure and never retries with an unfiltered request. The selected roster stays in memory and is excluded from the login snapshot. Other roles retain their existing loading behavior.
+
 **Supporting reads** — Allow school-scoped GET requests for `/students`, `/academic/catalog/classes`, `/academic/catalog/subclasses`, `/academic/catalog/subjects`, `/academic/teaching-assignments`, `/sims/semester-registration` and `/exams/registrations`. Return only fields needed for academic selection and reports. Include attendance totals in reports or permit a filtered `GET /attendance/logs` for the requested class, year and term. These reads confer no roster, registration, attendance or staff management rights.
 
 **Settings** — Permit only `academicYear`, `academicTerm`, `classTestWeight`, `examWeight`, `gradingBands`, `gradingSystem`, `resumptionDate` and `vacationDate`. Accept `expectedVersion` for concurrency control and set the authoritative update time on the server. Validate weights, dates and grade bands. Reject stale updates with HTTP 409 and return the new version on success. Exclude fee schedules, billing codes and unrelated configuration from reads and writes.

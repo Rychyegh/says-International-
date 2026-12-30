@@ -104,7 +104,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
   const initialDetected = detectStudentClassAndSub(initialStudent);
 
   const [selectedId, setSelectedId] = useState(() => learnerKey(initialStudent));
-  const [cls, setCls] = useState(canonicalSchoolClass(initialDetected.classLevel || 'Basic 1'));
+  const [cls, setCls] = useState(store.academicRoster?.level || canonicalSchoolClass(initialDetected.classLevel || 'Basic 1'));
   const [subClass, setSubClass] = useState(initialDetected.subClassLevel ? normalizeSubClass(initialDetected.classLevel, initialDetected.subClassLevel) : '');
   const [customSubClasses, setCustomSubClasses] = useState([]);
 
@@ -149,7 +149,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
 
   const requestYear = periodTouched.current.year ? year : store.lastSyncedAt && academicSettings?.academicYear;
   const requestTerm = periodTouched.current.term ? term : store.lastSyncedAt && academicSettings?.academicTerm;
-  const placements = usePeriodRegistrations(store, requestYear, requestTerm, true, { fresh: true });
+  const placements = usePeriodRegistrations(store, requestYear, requestTerm, true, { fresh: true, classLevel: store.academicRoster?.level });
   const periodStudents = useMemo(() => students.map(student => {
     try {
       const { level, section } = periodPlacement(student, placements.rows, { year, term });
@@ -167,6 +167,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
       periodStudents.some(student => studentMatchesSelectedClass(student, cls, '') && !detectStudentClassAndSub(student).subClassLevel))
     availableSubClasses.unshift('');
   const handleClassChange = level => {
+    store.academicRoster?.selectLevel(level);
     setStudentSearch(null);
     setCustomSubClasses([]);
     setCls(level);
@@ -403,7 +404,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
         <div style={{ borderRight: '1px solid #e2e8f0', paddingRight: 14 }}>
           <div style={{ marginBottom: 8 }}>
             <label style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>Class</label>
-            <select aria-label="Class" value={cls} onChange={(e) => handleClassChange(e.target.value)} style={{ width: '100%', padding: 4, borderRadius: 4, border: '1px solid #cbd5e1' }}>
+            <select aria-label="Class" disabled={saving} value={cls} onChange={(e) => handleClassChange(e.target.value)} style={{ width: '100%', padding: 4, borderRadius: 4, border: '1px solid #cbd5e1' }}>
               {!levels.length && <option value="">No assigned classes</option>}
               {levels.map(level => <option key={level}>{level}</option>)}
             </select>
