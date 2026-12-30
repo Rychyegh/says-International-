@@ -160,7 +160,11 @@ try {
   assert.equal(await optional.locator('option').count(),2);
   assert.match(await optional.innerText(),/New trip/);
   await optional.selectOption('0');
-  assert.equal(await page.getByLabel('Item 2 amount').inputValue(),'65');
+  const amount = page.getByLabel('Item 2 amount');
+  assert.equal(await amount.inputValue(),'65');
+  await amount.fill('85');
+  await button('Use saved rate').click();
+  assert.equal(await amount.inputValue(),'65');
   await button('Add optional fee').click();
   await page.getByText(/No more saved optional fees/).waitFor();
   await button('Add compulsory fee').click();

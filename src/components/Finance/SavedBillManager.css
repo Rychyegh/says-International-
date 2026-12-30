@@ -68,3 +68,5 @@
 .be-picker { display:flex; align-items:center; gap:12px; padding:12px 0; }
 .be-picker select { min-width:0; flex:1; background:white; color:#334155; border:1px solid #cbd5e1; padding:10px; border-radius:7px; }
 .be-picker button { color:#475569; background:transparent; border:0; cursor:pointer; }
+.be-override { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-radius:8px; background:#fff7e4; color:#734816; padding:10px 12px; font-size:12px; }
+.be-override button { background:none; color:inherit; border:0; text-decoration:underline; font-weight:650; }
