@@ -232,6 +232,9 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
   const selectedStudent = filteredStudents.find(s => learnerKey(s) === selectedId)
     || filteredStudents[0] || { fullName: '', studentId: '' };
   const studentKey = learnerKey(selectedStudent);
+  const headView = getAuthUser()?.role === 'academics';
+  const [showRoll,setShowRoll] = useState(false);
+  const nextIndex = filteredStudents.findIndex(s => learnerKey(s) === studentKey) + 1;
   const registrations = usePeriodRegistrations(store,requestYear,requestTerm,true,{
     fresh:true,scoring:true,classLevel:cls,subClass,learner:studentKey
   });
@@ -693,7 +696,9 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
                 <button
                   type="button"
                   onClick={() => {
-                    if (typeof onViewTestRoll === 'function') {
+                    if (headView) {
+                      setShowRoll(value=>!value);
+                    } else if (typeof onViewTestRoll === 'function') {
                       onViewTestRoll({
                         classLevel: canonicalSchoolClass(cls),
                         subClass,
@@ -710,7 +715,7 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
                   title="View test roll and student grades for this class"
                   style={{ padding: '6px 12px', background: '#312e81', border: '1px solid #4338ca', borderRadius: 4, fontWeight: 800, color: '#ffffff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
-                  📊 View Test Roll
+                  {headView && showRoll ? 'Hide Test Roll' : '📊 View Test Roll'}
                 </button>
               </div>
             </div>
@@ -741,14 +746,26 @@ export default function ScoreSheetEntryForm({ setM, students: propStudents, onVi
             </div>
           </div>
 
+          {headView && showRoll && <div style={{overflowX:'auto',marginTop:12}}>
+            <strong>Saved test roll · {cls} {subClass} · {subject} · {term} · {year}</strong>
+            <table className="data-table"><thead><tr>
+              <th>Student</th><th>Class score</th><th>Exam score</th><th>Total</th>
+            </tr></thead><tbody>
+              {assignedRoster.filter(student=>studentMatchesSelectedClass(student, cls, subClass)).map(student=>{
+                const row = findScoreEntry(results || [],student,{subject,term,year});
+                return <tr key={learnerKey(student)}><td>{student.fullName || student.name}</td>
+                  <td>{row?.classScoreConverted ?? row?.classScore ?? '—'}</td>
+                  <td>{row?.examScoreConverted ?? row?.examScore ?? '—'}</td>
+                  <td>{row?.score ?? '—'}</td></tr>;
+              })}
+            </tbody></table>
+          </div>}
           <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
             <button
               type="button"
+              disabled={headView && (saving || !nextIndex || nextIndex >= filteredStudents.length)}
               onClick={() => {
-                const idx = filteredStudents.findIndex(s => learnerKey(s) === studentKey);
-                if (idx >= 0 && idx < filteredStudents.length - 1) {
-                  chooseStudent(filteredStudents[idx + 1]);
-                }
+                if (nextIndex && nextIndex < filteredStudents.length) chooseStudent(filteredStudents[nextIndex]);
               }}
               style={{ padding: '10px 24px', background: '#e2e8f0', border: '1px solid #94a3b8', borderRadius: 4, fontWeight: 900, fontSize: 13, cursor: 'pointer' }}
             >

@@ -7,7 +7,7 @@ export function isSessionVerificationError(error) {
 }
 export const academicRoleLabel = 'Head of Academics';
 export const academicAdminPages = Object.freeze([
-  'Dashboard', 'Academics', 'Academic Settings', 'Transcripts & Results'
+  'Academics', 'Academic Settings', 'Transcripts & Results'
 ]);
 
 export function sessionRoleAllowed(portal, role) {

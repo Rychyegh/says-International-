@@ -1,3 +1,4 @@
+import { AcademicHeader, AcademicWork } from '../components/Academic/HeadAcademics';
 import { academicAdminPages, academicRoleLabel } from '../lib/sessionVerification.js';
 import BulkScoreReview, { useScoreSelection } from '../components/Academic/BulkScoreReview';
 import { reportClass } from '../lib/terminalReportRecords';
@@ -178,7 +179,9 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
   const [scoreSearch, setScoreSearch] = useState('');
   const [scoreClass, setScoreClass] = useState('');
   const [scoreSubject, setScoreSubject] = useState('');
+  const [reviewPeriod,setReviewPeriod] = useState(null);
   function clearScoreFilters() {
+    setReviewPeriod(null);
     setScoreSearch('');
     setScoreClass('');
     setScoreSubject('');
@@ -186,16 +189,16 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
   const [scoreOrder, setScoreOrder] = useState('asc');
   const [scoreTarget, setScoreTarget] = useState(null);
   const academicsOnly = initialAdminRole === 'academics';
-  const navKey = academicsOnly ? 'says_academics_active_nav' : 'says_admin_active_nav';
-  const [requestedNav, setActiveNavState] = useState(() => localStorage.getItem(navKey) || 'Dashboard');
-  const activeNav = academicsOnly && !academicAdminPages.includes(requestedNav) ? 'Dashboard' : requestedNav;
+  const navKey = 'says_admin_active_nav';
+  const [requestedNav, setActiveNavState] = useState(() => academicsOnly ? 'Academics' : localStorage.getItem(navKey) || 'Dashboard');
+  const activeNav = academicsOnly && !academicAdminPages.includes(requestedNav) ? 'Academics' : requestedNav;
 
   const setActiveNav = (nav) => {
     if (academicsOnly && !academicAdminPages.includes(nav)) return;
     setReviewOpen(false);
     setActiveNavState(nav);
     try {
-      localStorage.setItem(navKey, nav);
+      if (!academicsOnly) localStorage.setItem(navKey, nav);
     } catch (e) {}
   };
 
@@ -235,7 +238,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
   // Transcripts & Class Results state
   const [transcriptSearch, setTranscriptSearch] = useState('');
   const [transcriptClassFilter, setTranscriptClassFilter] = useState('All');
-  const [transcriptTermFilter, setTranscriptTermFilter] = useState('Term 1 · 2026');
+  const [transcriptTermFilter, setTranscriptTermFilter] = useState(academicsOnly ? '' : 'Term 1 · 2026');
   const [viewingTranscriptStudent, setViewingTranscriptStudent] = useState(null);
   // App supplies this only after verifying the current server session.
   const adminRole = ['head_admin', 'sub_admin', 'academics'].includes(initialAdminRole) ? initialAdminRole : null;
@@ -309,10 +312,17 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
     return (results || []).filter(canApproveScore).length;
   }, [results]);
 
-  const examPendingResults = useMemo(() => {
-    return (results || []).filter(r => canApproveScore(r) || r.status === 'Declined').map(result => {
+  const scoreRows = useMemo(() => {
+    const names = new Map();
+    for (const row of onboardedStudents || []) {
+      for (const id of [row.id, row.studentId, row.studentUuid, row.student_uuid, row.student_code]) {
+        const identifier = String(id || '').trim().toLowerCase();
+        if (identifier && !names.has(identifier)) names.set(identifier, row);
+      }
+    }
+    return (results || []).filter(r => academicsOnly || canApproveScore(r) || r.status === 'Declined').map(result => {
       const key = String(result.studentId || result.student_id || '').trim().toLowerCase();
-      const student = key ? (onboardedStudents || []).find(row => [row.id, row.studentId, row.studentUuid, row.student_uuid, row.student_code].filter(Boolean).some(value => String(value).trim().toLowerCase() === key)) : null;
+      const student = names.get(key);
       const authorKey = typeof result.teacherId === 'string' ? result.teacherId.toLowerCase().trim() : '';
       const teacher = authorKey ? (teacherDirectory || []).find(row => [row.id, row.userId, row.user_id, row.staffId, row.staffRecordId, row.email].filter(Boolean).some(value => String(value).toLowerCase().trim() === authorKey)) : null;
       // Use the placement recorded on this score, even if the learner has since moved.
@@ -322,7 +332,10 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
         ? section : /^[a-z]$/i.test(section) ? canonicalSchoolClass(level + section) : [level, section].filter(Boolean).join(' ');
       return { ...result, classLabel, classGroup: reportClass(level || section).level, lecturer: teacher?.name || teacher?.fullName || result.lecturer || result.instructor, studentName: student?.fullName || (result.studentName === 'N/A' ? '' : result.studentName), displayStudentId: student?.studentId || result.studentId };
     });
-  }, [results, onboardedStudents, teacherDirectory]);
+  }, [results, onboardedStudents, teacherDirectory, academicsOnly]);
+  const examPendingResults = useMemo(() => academicsOnly
+    ? scoreRows.filter(r => canApproveScore(r) || r.status === 'Declined')
+    : scoreRows, [scoreRows, academicsOnly]);
 
   const scoreFilters = useMemo(() => {
     const choices = field => [...new Set(examPendingResults.map(row => row[field]).filter(Boolean))]
@@ -334,6 +347,8 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
     const terms = scoreSearch.toLowerCase().trim().split(/\s+/);
     const direction = scoreOrder === 'asc' ? 1 : -1;
     return examPendingResults.filter(row => {
+      if (reviewPeriod && (row.term !== reviewPeriod.term || row.year !== reviewPeriod.year ||
+        row.classLabel !== reviewPeriod.classLabel || row.subject !== reviewPeriod.subject || !canApproveScore(row))) return false;
       if (scoreClass && row.classLabel !== scoreClass && row.classGroup !== scoreClass) return false;
       if (scoreSubject && row.subject !== scoreSubject) return false;
       const student = [row.studentName, row.displayStudentId].join(' ').toLowerCase();
@@ -342,9 +357,9 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
       if (!a.studentName || !b.studentName) return Number(!a.studentName) - Number(!b.studentName);
       return direction * a.studentName.localeCompare(b.studentName, 'en', { sensitivity: 'base' });
     });
-  }, [examPendingResults, scoreSearch, scoreOrder, scoreClass, scoreSubject]);
+  }, [examPendingResults, scoreSearch, scoreOrder, scoreClass, scoreSubject, reviewPeriod]);
 
-  const scoreSelection = useScoreSelection(visibleScores, JSON.stringify([activeNav, scoreClass, scoreSubject, scoreSearch, scoreTarget]));
+  const scoreSelection = useScoreSelection(visibleScores, JSON.stringify([activeNav, scoreClass, scoreSubject, scoreSearch, scoreTarget, reviewPeriod]));
   useEffect(() => {
     if (!scoreTarget || activeNav !== 'Transcripts & Results') return;
     const target = document.getElementById('score-review-' + scoreTarget) || document.getElementById('score-approval-board');
@@ -357,7 +372,12 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
     return (messages || []).filter((m) => m.type === 'terminal-report' || String(m.subject || '') === 'Terminal Report is ready');
   }, [messages]);
 
-  const getStudentTranscriptData = useCallback((student) => buildStudentTranscriptData(student, results), [results]);
+  const selectedPeriod = transcriptTermFilter || 'All periods';
+  const transcriptPeriod = row => [row.term, row.year || row.academicYear].filter(Boolean).join(' · ');
+  const transcriptRows = useMemo(() => academicsOnly && transcriptTermFilter
+    ? results.filter(row => transcriptPeriod(row) === transcriptTermFilter) : results,
+    [results, academicsOnly, transcriptTermFilter]);
+  const getStudentTranscriptData = useCallback((student) => buildStudentTranscriptData(student, transcriptRows), [transcriptRows]);
 
   const numericTranscriptAverage = (students) => {
     const vals = students.map((s) => Number(getStudentTranscriptData(s).averageScore)).filter((n) => Number.isFinite(n));
@@ -742,6 +762,8 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
   };
 
   const filteredTranscriptStudents = (onboardedStudents || []).filter((s) => {
+    if (academicsOnly) return [s.fullName, s.studentId, s.guardianName].join(' ').toLowerCase().includes(transcriptSearch.trim().toLowerCase())
+      && (transcriptClassFilter === 'All' || s.level === transcriptClassFilter);
     const matchesSearch =
       s.fullName.toLowerCase().includes(transcriptSearch.toLowerCase()) ||
       s.studentId.toLowerCase().includes(transcriptSearch.toLowerCase()) ||
@@ -758,7 +780,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
         student.studentId,
         student.fullName,
         student.level,
-        student.classSection || 'A',
+        student.classSection || (academicsOnly ? '' : 'A'),
         student.guardianName || 'Guardian',
         `${data.averageScore === MISSING_SCORE ? MISSING_SCORE : `${data.averageScore}%`}`,
         data.standing
@@ -769,7 +791,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `Master_Class_Transcripts_All_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Master_Class_Transcripts_${academicsOnly ? selectedPeriod.replace(/[^a-z0-9]+/gi,'-') : 'All'}_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -782,7 +804,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
       [`Student Name: ${student.fullName}`, `Student ID: ${student.studentId}`, `Class Level: ${student.level}`],
       [`Guardian: ${student.guardianName}`, `Date: ${new Date().toLocaleDateString()}`],
       [],
-      ['Course Code', 'Subject Name', 'Class Assessment (50%)', 'End of Term Exam (50%)', 'Total Score (100%)', 'Grade (1–9)', 'Remark']
+      ['Course Code', 'Subject Name', academicsOnly ? 'Class score' : 'Class Assessment (50%)', academicsOnly ? 'Exam score' : 'End of Term Exam (50%)', 'Total Score (100%)', 'Grade (1–9)', 'Remark']
     ];
     const rows = data.subjects.map(s => [
       s.code,
@@ -939,7 +961,10 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
   const activeStudents = (onboardedStudents || []).filter((s) => isBackendUuid(s?.id) && s?.status === 'Active' && s?.is_active !== false).length;
   const totalStudents = activeStudents;
   const totalApplications = applicationsTotal;
-  const coreErrors = Object.entries({ studentsRes: 'Student roster', appsRes: 'Applications', staffRes: 'Teaching staff', paymentVouchersRes: 'Payment vouchers', connection: 'Connection' }).filter(([key]) => syncErrors[key]);
+  const coreErrors = Object.entries(academicsOnly ? {
+    studentsRes:'Student roster', settingsRes:'Academic settings', resultsRes:'Results', scoreSheetsRes:'Score sheets',
+    examRegsRes:'Exam registrations', subjectsRes:'Subjects', classesRes:'Classes', connection:'Connection'
+  } : { studentsRes: 'Student roster', appsRes: 'Applications', staffRes: 'Teaching staff', paymentVouchersRes: 'Payment vouchers', connection: 'Connection' }).filter(([key]) => syncErrors[key]);
   const recordCount = (key, count) => syncErrors[key] || syncErrors.connection || resourceStatus[key] === 'unavailable' ? 'Unavailable' : (resourceStatus[key] === 'loading' || isLoadingBackend) && !count ? '…' : count == null ? 'Unavailable' : String(count);
   const recordHint = key => syncErrors[key] || syncErrors.connection ? 'Could not load — see error above' : resourceStatus[key] === 'loading' ? 'Refreshing from the database' : null;
 
@@ -1076,15 +1101,18 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
   if (!adminRole) return <div role="status">Checking your administrator role…</div>;
 
   return (
-    <div className="portal">
-      <div className="portal__layout">
-        {/* Sidebar */}
+    <div className={academicsOnly ? 'hoa-shell' : 'portal'}>
+      {academicsOnly && <AcademicHeader active={activeNav} pending={pendingResultsCount}
+        settings={academicSettings} signOut={onSignOut} busy={scoreSelection.busy}
+        navigate={nav=>{ clearScoreFilters(); setActiveNav(nav); }} />}
+      <div className={academicsOnly ? 'hoa-body' : 'portal__layout'}>
+        {!academicsOnly &&
         <aside className="portal__sidebar">
           <div style={{ margin: '0 0 16px', padding: '14px', background: ADMIN_LIGHT, borderRadius: 'var(--radius-md)', borderLeft: `4px solid ${ADMIN_BG}` }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontWeight: 800, fontSize: 13, color: ADMIN_BG }}>Admin Portal</div>
               <span style={{ fontSize: 10, fontWeight: 900, padding: '3px 8px', borderRadius: 4, background: adminRole === 'head_admin' ? '#4a1d6e' : '#0284c7', color: '#fff' }}>
-                {academicsOnly ? academicRoleLabel.toUpperCase() : adminRole === 'head_admin' ? '👑 HEAD ADMIN' : '🛡️ SUB ADMIN'}
+                {adminRole === 'head_admin' ? '👑 HEAD ADMIN' : '🛡️ SUB ADMIN'}
               </span>
             </div>
             <div style={{ fontSize: 11, color: '#6b21a8', marginTop: 4, fontWeight: 600 }}>
@@ -1100,7 +1128,6 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           </div>
           <span className="sidebar-section-label">Management</span>
           {NAV.filter(item => {
-            if (academicsOnly) return academicAdminPages.includes(item.label);
             if (item.label === 'Student Receipts') return adminRole === 'head_admin';
             if (adminRole === 'head_admin') {
               return item.label !== 'Submit PV Request';
@@ -1168,11 +1195,17 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
               ) : null}
             </button>
           ))}
-        </aside>
+        </aside>}
 
         {/* Main Content */}
-        <main className="portal__content">
-          {coreErrors.length > 0 && <section role="alert" style={{ background: '#fff1f2', border: '1px solid #fecaca', color: '#7f1d1d', padding: 16, borderRadius: 10, marginBottom: 16 }}>
+        <main className={academicsOnly ? 'hoa-content' : 'portal__content'}>
+          {academicsOnly && coreErrors.length > 0 && <div role="alert" className="hoa-warning">
+            <span>{coreErrors.map(([,label])=>label).join(', ')} could not be refreshed. Some records may be missing.</span>
+            <button disabled={isRefreshingBackend} onClick={()=>hasLiveDatabaseSession() ? refreshBackendData() : window.dispatchEvent(new Event('says_reauthenticate'))}>
+              {isRefreshingBackend?'Refreshing…':hasLiveDatabaseSession()?'Retry':'Sign in again'}
+            </button>
+          </div>}
+          {!academicsOnly && coreErrors.length > 0 && <section role="alert" style={{ background: '#fff1f2', border: '1px solid #fecaca', color: '#7f1d1d', padding: 16, borderRadius: 10, marginBottom: 16 }}>
             <strong>Some school records could not be loaded.</strong>
             <p>These errors do not mean your records have been deleted.</p>
             <ul>{coreErrors.map(([key, label]) => <li key={key}>{label}: {syncErrors[key]}</li>)}</ul>
@@ -1368,21 +1401,6 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           )}
 
           {/* ── DASHBOARD ── */}
-          {activeNav === 'Dashboard' && academicsOnly && (
-            <section className="animate-fade-up">
-              <div className="page-header">
-                <h1 className="page-header__title">Academic Dashboard</h1>
-                <p className="page-header__subtitle">Results pending review · {pendingResultsCount}</p>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-                {NAV.filter(item => item.label !== 'Dashboard' && academicAdminPages.includes(item.label)).map(item => (
-                  <button key={item.label} type="button" className="academic-button" onClick={() => setActiveNav(item.label)}>
-                    {item.icon} {item.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
           {activeNav === 'Dashboard' && !academicsOnly && (
             <div className="animate-fade-up">
               <div className="page-header">
@@ -2583,7 +2601,17 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           {/* ── ACADEMICS & PROGRESSIVE EVALUATIONS VIEW ── */}
           {activeNav === 'Academics' && reviewOpen && canVerify &&
             <TermEnrolmentVerification {...reviewProps} initialTeacherMode={showAssignments} onBack={()=>setReviewOpen(false)}/>}
-          {activeNav === 'Academics' && (!reviewOpen || !canVerify) && (
+          {academicsOnly && activeNav === 'Academics' &&
+            <AcademicWork rows={scoreRows} loading={isLoadingBackend || isRefreshingBackend}
+              open={setAcademicSimsModal} review={sheet=>{
+                clearScoreFilters();
+                if (sheet) {
+                  const {year,term,classLabel,subject} = sheet;
+                  setReviewPeriod({year,term,classLabel,subject});
+                }
+                setActiveNav('Transcripts & Results');
+              }} />}
+          {!academicsOnly && activeNav === 'Academics' && (!reviewOpen || !canVerify) && (
             <div className="animate-fade-up">
               {/* Page Header */}
               <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
@@ -2611,7 +2639,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                   >
                     <Plus size={15} /> Open Score Sheet [Entry]
                   </button>
-                  {!academicsOnly && <button
+                  <button
                     type="button"
                     onClick={() => openExams()}
                     style={{
@@ -2621,7 +2649,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                     }}
                   >
                     <FileCheck size={15} /> Register Candidates for Exams
-                  </button>}
+                  </button>
                 </div>
               </div>
               {canVerify && <TermEnrolmentVerification {...reviewProps} compact onOpen={()=>openVerification()}/>}
@@ -2630,7 +2658,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
               {/* Quick Launch Cards */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 24 }}>
                 {[
-                  !academicsOnly && {
+                  {
                     title: 'Register for Exams',
                     badge: 'Exams',
                     color: '#3b82f6',
@@ -2710,12 +2738,12 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {[
-                      !academicsOnly && { label: 'Register for Exams', action: () => setActiveNav('Register for Exams') },
+                      { label: 'Register for Exams', action: () => setActiveNav('Register for Exams') },
                       { label: 'Prepare Exams Score', action: () => setAcademicSimsModal('Score Sheet [Entry]') },
                       { label: 'Score Sheet [Entry]', action: () => setAcademicSimsModal('Score Sheet [Entry]') },
                       { label: 'Creche Terminal Evaluation', action: () => setAcademicSimsModal('Creche Terminal Evaluation') },
                       { label: 'View Pending Test Results', action: () => setAcademicSimsModal('View Pending Test Results') },
-                      !academicsOnly && { label: 'View registered students per class/Sub class per semester', action: () => setActiveNav('Student Roster') },
+                      { label: 'View registered students per class/Sub class per semester', action: () => setActiveNav('Student Roster') },
                       { label: 'View Un-Authorised Lists of Creche Progress Reports', action: () => setAcademicSimsModal('View Un-Authorised Lists of Creche Progress Reports') },
                       { label: 'Prepare Creche Progressive Reports', action: () => setAcademicSimsModal('Creche Terminal Evaluation') },
                       { label: 'Pre-audit & approve exams scores', action: () => setAcademicSimsModal('Pre-audit & approve exams scores') }
@@ -2825,7 +2853,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
 
           {/* ── TRANSCRIPTS & RESULTS MASTER REGISTER ── */}
           {activeNav === 'Transcripts & Results' && (
-            <div className="animate-fade-up">
+            <div className={academicsOnly ? 'hoa-results' : 'animate-fade-up'}>
               {/* Page Header */}
               <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
                 <div>
@@ -2864,6 +2892,10 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                 </div>
               </div>
 
+              {reviewPeriod && <div className="hoa-warning">
+                <strong>{[reviewPeriod.subject,reviewPeriod.classLabel,reviewPeriod.year,reviewPeriod.term].filter(Boolean).join(' · ')}</strong>
+                <button disabled={scoreSelection.busy} onClick={clearScoreFilters}>Show all scores</button>
+              </div>}
               {/* Results Moderation & Approval Board */}
               <div className="panel" style={{ marginBottom: 24, border: '2px solid #e9d5ff' }}>
                 <div className="panel__header" style={{ background: '#f3e8ff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -2887,13 +2919,13 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                       value={scoreSearch} onChange={event => setScoreSearch(event.target.value)}
                       style={{ width: '100%', padding: '10px 12px 10px 36px', borderRadius: 8, border: '1px solid var(--gray-300)' }} />
                   </div>
-                  <select aria-label="Filter uploaded scores by class/subclass" value={scoreClass} onChange={event => setScoreClass(event.target.value)}
+                  <select aria-label="Filter uploaded scores by class/subclass" value={scoreClass} onChange={event => {setReviewPeriod(null); setScoreClass(event.target.value);}}
                     style={{ padding: 10, borderRadius: 8, border: '1px solid var(--gray-300)' }}>
                     <option value="">All classes / subclasses</option>
                     {scoreClass && !scoreFilters.classes.includes(scoreClass) && <option value={scoreClass}>{scoreClass}</option>}
                     {scoreFilters.classes.map(name => <option key={name} value={name}>{name}</option>)}
                   </select>
-                  <select aria-label="Filter uploaded scores by subject" value={scoreSubject} onChange={event => setScoreSubject(event.target.value)}
+                  <select aria-label="Filter uploaded scores by subject" value={scoreSubject} onChange={event => {setReviewPeriod(null); setScoreSubject(event.target.value);}}
                     style={{ padding: 10, borderRadius: 8, border: '1px solid var(--gray-300)' }}>
                     <option value="">All subjects</option>
                     {scoreSubject && !scoreFilters.subjects.includes(scoreSubject) && <option value={scoreSubject}>{scoreSubject}</option>}
@@ -3059,8 +3091,8 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                       onChange={(e) => setTranscriptClassFilter(e.target.value)}
                       style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--gray-300)', fontSize: 13, fontWeight: 700 }}
                     >
-                      <option value="All">All Classes (P1 - SHS 3)</option>
-                      {LEVEL_OPTIONS.map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
+                      <option value="All">{academicsOnly ? 'All classes' : 'All Classes (P1 - SHS 3)'}</option>
+                      {(academicsOnly ? [...new Set(onboardedStudents.map(s=>s.level).filter(Boolean))] : LEVEL_OPTIONS).map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
                     </select>
                   </div>
 
@@ -3074,9 +3106,14 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                       onChange={(e) => setTranscriptTermFilter(e.target.value)}
                       style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--gray-300)', fontSize: 13, fontWeight: 700 }}
                     >
+                      {academicsOnly ? <>
+                        <option value="">All periods</option>
+                        {[...new Set(results.map(transcriptPeriod).filter(Boolean))].map(period=><option key={period}>{period}</option>)}
+                      </> : <>
                       <option value="Term 1 · 2026">Term 1 · 2026</option>
                       <option value="Term 2 · 2026">Term 2 · 2026</option>
                       <option value="Term 3 · 2026">Term 3 · 2026</option>
+                      </>}
                     </select>
                   </div>
                 </div>
@@ -3101,7 +3138,8 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
               </div>
 
               {/* Master Results Table */}
-              <div className="panel">
+              <div className={academicsOnly ? 'panel hoa-register' : 'panel'}>
+                {academicsOnly && <div className="hoa-print-title"><SchoolPrintHeader/><h2>Class results · {transcriptClassFilter === 'All' ? 'All classes' : transcriptClassFilter} · {selectedPeriod}</h2></div>}
                 <div className="panel__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <h2 className="panel__title">Master Class Transcripts Register</h2>
                   <span className="status-pill status-pill--info">{filteredTranscriptStudents.length} records</span>
@@ -3217,7 +3255,13 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
           {/* ── ACADEMIC SETTINGS ── */}
           {activeNav === 'Timetable' && <TimetableManager />}
 
-          {activeNav === 'Academic Settings' && (
+          {academicsOnly && activeNav === 'Academic Settings' &&
+            <div className="hoa-settings">
+              {isLoadingBackend || syncErrors.settingsRes || syncErrors.connection
+                ? <p role="status">Waiting for saved academic settings…</p>
+                : <AcademicSettingsManager inline headView />}
+            </div>}
+          {!academicsOnly && activeNav === 'Academic Settings' && (
             <div className="animate-fade-up">
               <div className="page-header">
                 <h1 className="page-header__title">Global Academic Settings ⚙️</h1>
@@ -4369,7 +4413,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
 
                     <div style={{ textAlign: 'right', borderLeft: '1.5px solid #e2e8f0', paddingLeft: 10 }}>
                       <div style={{ fontSize: 8.5, fontWeight: 800, textTransform: 'uppercase', color: '#64748b', letterSpacing: '.06em' }}>DOCUMENT ID</div>
-                      <div style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 11, color: '#1e1b4b' }}>TR-2026-{viewingTranscriptStudent.studentId.replace(/\D/g, '')}</div>
+                      <div style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 11, color: '#1e1b4b' }}>TR-{academicsOnly ? new Date().getFullYear() : 2026}-{viewingTranscriptStudent.studentId.replace(/\D/g, '')}</div>
                       <div style={{ fontSize: 8.5, color: '#166534', fontWeight: 800, marginTop: 1, background: '#dcfce7', padding: '1px 6px', borderRadius: 99, display: 'inline-block' }}>
                         {getStudentTranscriptData(viewingTranscriptStudent).subjects.length ? 'ACADEMIC REPORT' : 'NO MATCHING SCORES'}
                       </div>
@@ -4382,7 +4426,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                       OFFICIAL ACADEMIC TRANSCRIPT & EVALUATION REPORT
                     </h3>
                     <div style={{ fontSize: 9.5, fontWeight: 700, color: '#64748b', marginTop: 1 }}>
-                      ACADEMIC YEAR 2025/2026 · TERM 1 & CUMULATIVE STANDING
+                      {academicsOnly ? selectedPeriod : 'ACADEMIC YEAR 2025/2026 · TERM 1 & CUMULATIVE STANDING'}
                     </div>
                   </div>
 
@@ -4424,8 +4468,8 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                               <tr style={{ background: '#1e1b4b', color: '#fff' }}>
                                 <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b' }}>Code</th>
                                 <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b' }}>Course Title</th>
-                                <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b', textAlign: 'center' }}>Class (50%)</th>
-                                <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b', textAlign: 'center' }}>Exam (50%)</th>
+                                <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b', textAlign: 'center' }}>{academicsOnly ? 'Class score' : 'Class (50%)'}</th>
+                                <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b', textAlign: 'center' }}>{academicsOnly ? 'Exam score' : 'Exam (50%)'}</th>
                                 <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b', textAlign: 'center' }}>Total (100%)</th>
                                 <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b', textAlign: 'center' }}>Grade</th>
                                 <th style={{ padding: '5px 8px', border: '1px solid #1e1b4b' }}>Remarks</th>
@@ -4456,7 +4500,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                           <div>
                             <div style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', opacity: 0.75, letterSpacing: '.06em' }}>CUMULATIVE PERFORMANCE SUMMARY</div>
                             <div style={{ fontSize: 12.5, fontWeight: 900, marginTop: 1 }}>Overall Remarks: {tData.standing}</div>
-                            <div style={{ fontSize: 9.5, opacity: 0.8, marginTop: 1 }}>{tData.subjects.length} Total Subjects Assessed · Term 1 2026</div>
+                            <div style={{ fontSize: 9.5, opacity: 0.8, marginTop: 1 }}>{tData.subjects.length} Total Subjects Assessed · {academicsOnly ? selectedPeriod : 'Term 1 2026'}</div>
                           </div>
 
                           <div style={{ display: 'flex', gap: 8 }}>
@@ -4922,6 +4966,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
             </ViewportModal>
           )}
         </main>
+        {academicsOnly && <footer className="hoa-footer">REMALJ Carewell Inspirational School · Bogoso</footer>}
       </div>
     </div>
   );

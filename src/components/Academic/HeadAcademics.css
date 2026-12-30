@@ -1,0 +1,474 @@
+
+.hoa * {
+  box-sizing: border-box
+}
+.hoa {
+  margin: 0;
+  color: #201e35;
+  background: #f7f8fc;
+  font: 14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --p: #592790;
+  --line: #e8e7f0
+}
+.hoa header,.hoa article,.hoa dialog {
+  background: white;
+  border: 1px solid var(--line)
+}
+.hoa section,.hoa main {
+  width: min(92%,1240px);
+  margin: auto
+}
+.hoa section,.hoa nav,.hoa button,.hoa .row,.hoa label,.hoa footer {
+  display: flex;
+  align-items: center;
+  gap: 12px
+}
+.hoa section,.hoa .row,.hoa footer {
+  justify-content: space-between
+}
+.hoa section {
+  min-height: 82px
+}
+.hoa b,.hoa strong,.hoa h1,.hoa h2 {
+  letter-spacing: -.025em
+}
+.hoa b {
+  font-size: 20px
+}
+.hoa small,.hoa p,.hoa footer {
+  color: #6d7085
+}
+.hoa small {
+  display: block;
+  font-size: 12px
+}
+.hoa img {
+  width: 53px;
+  height: 56px;
+  object-fit: contain
+}
+.hoa button,.hoa input,.hoa select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #dfdfea;
+  border-radius: 9px;
+  background: white;
+  padding: 10px 14px;
+  min-width: 0
+}
+.hoa button {
+  cursor: pointer;
+  font-weight: 600;
+  justify-content: center;
+  gap: 8px
+}
+.hoa button:hover,.hoa button.active {
+  background: #f2eafa;
+  color: var(--p)
+}
+.hoa nav button,.hoa .flat {
+  border: 0;
+  background: none
+}
+.hoa nav {
+  gap: 4px
+}
+.hoa svg {
+  flex: none
+}
+.hoa i {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: #eee8fb;
+  color: var(--p);
+  border-radius: 12px;
+  flex: none;
+  font-style: normal
+}
+.hoa .avatar {
+  background: #492073;
+  color: white;
+  border-radius: 50%;
+  font-weight: 700
+}
+.hoa .badge {
+  font-size: 12px;
+  background: #f6e8ff;
+  color: #592790;
+  border-radius: 20px;
+  padding: 3px 9px;
+  font-weight: 600;
+  white-space: nowrap
+}
+.hoa nav .badge {
+  background: #632c95;
+  color: white
+}
+.hoa .hero {
+  background: linear-gradient(110deg,#38185f,#6737a1 78%,#7449aa);
+  border-radius: 20px;
+  position: relative;
+  overflow: hidden;
+  color: white;
+  padding: 30px 36px;
+  margin-bottom: 24px
+}
+.hoa .hero .art {
+  position: absolute;
+  height: 100%;
+  right: 2%;
+  top: 0
+}
+.hoa .hero label {
+  font-weight: 550;
+  font-size: 13px;
+  color: #efdeff;
+  gap: 8px
+}
+.hoa h1 {
+  font-size: 38px;
+  line-height: 1.2;
+  margin: 12px 0 6px
+}
+.hoa .hero p {
+  margin: 0;
+  color: #ece2ff;
+  font-size: 15px
+}
+.hoa h2 {
+  font-size: 20px;
+  margin: 0
+}
+.hoa article {
+  border-radius: 16px;
+  box-shadow: 0 3px 6px #24234004;
+  overflow: hidden
+}
+.hoa .grid {
+  display: grid;
+  grid-template-columns: 2.1fr 1fr;
+  gap: 24px
+}
+.hoa .pad {
+  padding: 23px 24px
+}
+.hoa .primary {
+  color: white;
+  background: var(--p);
+  border-color: transparent
+}
+.hoa .primary:hover {
+  background: #431b72;
+  color: white
+}
+.hoa .tools {
+  display: flex;
+  gap: 10px;
+  padding: 0 24px 20px
+}
+.hoa .tools label {
+  padding-left: 12px;
+  border: 1px solid #dfdfea;
+  border-radius: 9px;
+  flex: 1;
+  min-width: 0;
+  color: #77798e;
+  gap: 2px
+}
+.hoa .tools input {
+  border: none;
+  width: 100%
+}
+.hoa .tools select {
+  max-width: 43%
+}
+.hoa .scroll {
+  overflow: auto
+}
+.hoa table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 14px
+}
+.hoa td,.hoa th {
+  padding: 15px 12px;
+  border-block: 1px solid var(--line)
+}
+.hoa th {
+  background: #f9f9fc;
+  font-size: 12px;
+  font-weight: 600;
+  color: #686981;
+  padding-block: 11px
+}
+.hoa td:first-child,.hoa th:first-child {
+  padding-left: 24px
+}
+.hoa td:last-child,.hoa th:last-child {
+  padding-right: 24px;
+  text-align: right
+}
+.hoa td button {
+  margin-left: auto;
+  padding: 5px;
+  color: var(--p)
+}
+.hoa .s0 {
+  background: #fff3dc;
+  color: #935605
+}
+.hoa .s1 {
+  background: #e5f7ef;
+  color: #137759
+}
+.hoa .s2 {
+  background: #edf0f6;
+  color: #565e78
+}
+.hoa .link {
+  padding: 16px 0;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 14px;
+  border: 0;
+  border-radius: 0;
+  background: white
+}
+.hoa .link+.link {
+  border-top: 1px solid var(--line)
+}
+.hoa .link>svg {
+  margin-left: auto;
+  color: #8c8d9f
+}
+.hoa .link small {
+  font-weight: 400;
+  margin-top: 2px
+}
+.hoa .link:nth-child(3) i {
+  background: #def5ef;
+  color: #117f70
+}
+.hoa .link:nth-child(4) i {
+  background: #e8f0ff;
+  color: #3369bc
+}
+.hoa .link:nth-child(5) i {
+  background: #fff0d8;
+  color: #ab640c
+}
+.hoa aside {
+  display: grid;
+  align-content: start;
+  gap: 18px
+}
+.hoa aside article:first-child {
+  padding-bottom: 8px
+}
+.hoa aside h2 {
+  margin-bottom: 6px
+}
+.hoa .review {
+  background: #f2edfc;
+  border-color: #e5d9f9
+}
+.hoa .review button {
+  color: var(--p);
+  padding: 0
+}
+.hoa footer {
+  font-size: 12px;
+  margin: 22px 0
+}
+@media(max-width:1040px){
+.hoa section {
+  flex-wrap: wrap;
+  padding: 14px 0
+}
+.hoa nav {
+  order: 3;
+  width: 100%;
+  justify-content: center
+}
+.hoa .grid {
+  grid-template-columns: 1fr
+}
+.hoa aside {
+  grid-template-columns: 1fr 1fr
+}
+.hoa .hero .art {
+  right: -8%
+}}
+@media(max-width:760px){
+.hoa .hero .art,.hoa section small.school,.hoa section .profile div {
+  display: none
+}
+.hoa nav {
+  justify-content: start;
+  overflow: auto
+}
+.hoa nav button {
+  font-size: 12px;
+  padding: 8px;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  line-height: 1.3
+}
+.hoa nav .badge {
+  display: none
+}
+.hoa .hero,.hoa .pad {
+  padding: 18px
+}
+.hoa h1 {
+  font-size: 30px
+}
+.hoa .tools {
+  padding-inline: 14px
+}
+.hoa .grid,.hoa aside,.hoa .form {
+  grid-template-columns: 1fr
+}
+.hoa .pad.row {
+  flex-wrap: wrap
+}
+.hoa h2 {
+  font-size: 18px
+}
+.hoa .primary {
+  font-size: 13px;
+  padding: 9px
+}
+.hoa .hero p {
+  font-size: 14px
+}
+.hoa footer {
+  flex-wrap: wrap
+}
+.hoa td:first-child,.hoa th:first-child {
+  padding-left: 14px
+}}
+@media(max-width:680px){
+.hoa .grid table,.hoa .grid tbody {
+  display: block
+}
+.hoa .grid thead {
+  display: none
+}
+.hoa .grid tr {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 5px 10px;
+  padding: 14px;
+  border-top: 1px solid var(--line)
+}
+.hoa .grid td,.hoa .grid td:first-child,.hoa .grid td:last-child {
+  border: 0;
+  padding: 0
+}
+.hoa .grid td:first-child {
+  grid-column: 1/3;
+  white-space: normal
+}
+.hoa .grid td:nth-child(2) {
+  grid-row: 2;
+  font-size: 12px;
+  color: #686981
+}
+.hoa .grid td:nth-child(3) {
+  display: none
+}
+.hoa .grid td:nth-child(4) {
+  grid-row: 2;
+  grid-column: 2
+}
+.hoa .grid td:last-child {
+  grid-row: 1/3;
+  grid-column: 3
+}
+.hoa .grid .tools input {
+  font-size: 12px
+}
+.hoa .grid .tools select {
+  font-size: 12px;
+  padding: 8px
+}
+.hoa .grid .tools label {
+  padding-left: 6px
+}}
+
+.hoa-shell { background:#f7f8fc; min-height:100vh; }
+.hoa-body, .hoa .hero { width:min(92%,1240px); margin-inline:auto; }
+.hoa .hero { margin-top:32px; }
+.hoa .art { width:auto; max-width:45%; object-fit:contain; }
+.hoa .hero h1, .hoa .hero label { color:white; }
+.hoa .hero p { max-width:54%; }
+.hoa .profile strong { text-transform:capitalize; }
+.hoa button:disabled { opacity:.6; cursor:wait; }
+.hoa .grid { grid-template-columns:minmax(0,2.1fr) minmax(300px,1fr); }
+.hoa .review button { margin-top:10px; }
+.hoa :is(nav,button,table,input,select,aside,article) { font-family:inherit; }
+.hoa :is(th,td) { text-transform:none; letter-spacing:normal; }
+.hoa .scroll { max-height:65vh; }
+.hoa th { position:sticky; top:0; z-index:1; }
+.hoa .tools label { margin:0; }
+.hoa .tools input { background:white; }
+.hoa .tools select { width:auto; }
+.hoa-footer { font-size:12px; color:#6d7085; padding:22px 0; }
+.hoa-warning { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px; padding:14px 18px; border:1px solid #ebd6ac; background:#fffaee; color:#724907; border-radius:12px; }
+.hoa-warning button, .hoa-settings button[type=submit], .hoa-content .academic-button { background:#592790!important; color:white; border:0; border-radius:8px; padding:10px 14px; font-weight:600; cursor:pointer; }
+.hoa-modal { background:#201e3566; }
+.hoa-modal article { width:min(680px,100%); overflow:auto; }
+.hoa-modal p { margin:8px 0 16px; }
+.hoa-settings > div { max-width:none!important; border:1px solid #e8e7f0; }
+.hoa-settings > div > div:first-child, .hoa-content .page-header > div:first-child { display:none!important; }
+.hoa-settings form { background:white!important; border:0!important; border-radius:16px!important; overflow:auto; }
+.hoa-settings form > div > div { min-width:0; }
+.hoa-settings form :is(input,select) { border:1px solid #dfdfea!important; border-radius:8px!important; min-width:0; }
+.hoa-content .page-header { justify-content:flex-end!important; margin-bottom:16px; }
+.hoa-content .panel { border:1px solid #e8e7f0!important; overflow:auto; border-radius:16px; }
+.hoa-content .panel__header { background:white!important; flex-wrap:wrap; gap:12px; }
+.hoa-content .panel fieldset { max-width:100%; }
+.hoa-content .panel select { max-width:100%; }
+@media(max-width:1040px) {
+  .hoa .grid { grid-template-columns:1fr; }
+  .hoa .hero .art { right:0; }
+}
+@media(max-width:760px) {
+  .hoa .hero { margin-block:16px; }
+  .hoa .hero p { max-width:none; }
+  .hoa .grid, .hoa aside { grid-template-columns:minmax(0,1fr); }
+  .hoa-settings form > div { grid-template-columns:minmax(0,1fr)!important; }
+  .hoa-content .page-header > div { flex-wrap:wrap; }
+  .hoa .tools select { padding:8px; }
+  .hoa h1 { font-size:27px; }
+}
+@media print {
+  .hoa-shell > .hoa, .hoa-footer, .hoa-warning, .hoa-content .page-header {display:none!important}
+  .hoa-content .panel { overflow:visible }
+}
+.hoa-fields {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; margin:20px 0; padding-bottom:24px; border-bottom:1px solid #eeeaf5}
+.hoa-fields label {display:grid; gap:6px; font-weight:600; color:#39334c; font-size:14px}
+.hoa-fields input,.hoa-fields select {width:100%; font:inherit; font-weight:400; padding:12px; color:#201e35; background:#fff}
+.hoa-settings h2 {font-size:20px; margin:0 0 4px}
+.hoa-settings p {font-size:14px; color:#6d7085}
+.hoa-settings details {overflow:auto; margin-bottom:14px}
+.hoa-settings summary {cursor:pointer; padding:10px 0; font-size:15px; color:#592790; font-weight:600}
+.hoa-settings details table {min-width:580px; margin-top:14px}
+.hoa-print-title {display:none}
+.hoa-results .page-header button {background:#592790!important}
+.hoa-results .page-header button:first-child {background:white!important; color:#592790!important; border:1px solid #dfdfea!important}
+.hoa-results .panel__body {overflow:auto}
+@media print {
+  body:has(.official-transcript-printable) .hoa-shell, .hoa-results > :not(.hoa-register),
+  .hoa-register .panel__header, .hoa-register tr > :last-child {display:none!important}
+  .hoa-register .hoa-print-title {display:block}
+  .hoa-register .panel__body {overflow:visible!important}
+}

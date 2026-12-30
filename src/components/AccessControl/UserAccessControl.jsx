@@ -25,7 +25,7 @@ const roleText = role => role === 'academics' ? academicRoleLabel : role;
 
 const ROLES = [
   { value: 'admin', label: 'Head Administrator', badgeColor: '#4a1d6e', bg: '#f3e8ff', desc: 'Full institutional control and administrative governance' },
-  { value: 'academics', label: academicRoleLabel, badgeColor: '#0f766e', bg: '#ccfbf1', desc: 'Admin dashboard, Academics, Academic Settings and Transcripts & Results only.' },
+  { value: 'academics', label: academicRoleLabel, badgeColor: '#0f766e', bg: '#ccfbf1', desc: 'Academics, Academic Settings and Transcripts & Results only.' },
   { value: 'sub_admin', label: 'Sub-Administrator', badgeColor: '#0369a1', bg: '#e0f2fe', desc: 'Operational student roster and academic task handling' },
   { value: 'accountant', label: 'Accountant', badgeColor: '#166534', bg: '#dcfce7', desc: 'Billing, fee collection, payment vouchers, and ledger' },
   { value: 'teacher', label: 'Subject Teacher', badgeColor: '#b45309', bg: '#fef3c7', desc: 'Class roster, lesson planning, grades, and attendance' },

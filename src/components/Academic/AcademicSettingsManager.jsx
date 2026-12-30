@@ -6,7 +6,7 @@ import { academicSettingsPayload, academicSettingsVersion } from '../../lib/acad
 import { usePortalData } from '../../data/PortalStore';
 import { Settings, Calendar, Save, CheckCircle2, RefreshCw, ShieldCheck, Award, BookOpen, Building } from 'lucide-react';
 
-export default function AcademicSettingsManager({ onClose, onSaved, inline = false, gradingOnly = false }) {
+export default function AcademicSettingsManager({ onClose, onSaved, inline = false, gradingOnly = false, headView = false }) {
   const { academicSettings, updateAcademicSettings, refreshBackendData } = usePortalData();
   const settingsVersion = useRef(academicSettingsVersion(academicSettings));
   const [versionConflict, setVersionConflict] = useState(false);
@@ -92,6 +92,11 @@ export default function AcademicSettingsManager({ onClose, onSaved, inline = fal
     }
   };
 
+  const gradingFields = <>
+        <p>Enter the school's approved letter equivalents for all nine bands. Leave every letter blank to use numerical grades only.</p>
+        <table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr><th>Minimum</th><th>Maximum</th><th>Grade</th><th>Letter</th><th>Remarks</th></tr></thead><tbody>{bands.map((band,index)=><tr key={index}>{['min','max','grade','letter','remarks'].map(field=><td key={field} style={{padding:4}}><input aria-label={`Band ${index+1} ${field}`} type={['remarks','letter'].includes(field)?'text':'number'} value={band[field] ?? (field==='letter' ? band.letter_grade : '') ?? ''} disabled={saving} onChange={event=>{dirty.current=true;setBands(current=>current.map((row,position)=>position===index?{...row,[field]:event.target.value}:row));}} style={{width:'100%',minWidth:field==='remarks'?140:50,padding:8,boxSizing:'border-box'}} /></td>)}</tr>)}</tbody></table>
+  </>;
+
   const content = (
     <div style={{ background: '#ffffff', borderRadius: 12, padding: inline ? 0 : 20, maxWidth: 680, margin: '0 auto' }}>
       <div style={{ background: '#0284c7', color: '#fff', padding: '12px 18px', borderRadius: '10px 10px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -121,6 +126,26 @@ export default function AcademicSettingsManager({ onClose, onSaved, inline = fal
           </div>
         )}
 
+        {headView ? <>
+          <h2>Academic calendar</h2>
+          <div className="hoa-fields">
+            <label>Academic year<select value={year} onChange={e=>setYear(e.target.value)}>
+              {[...new Set([year,...Array.from({length:10},(_,i)=>2023+i+'/'+(2024+i))])].sort().map(y=><option key={y}>{y}</option>)}
+            </select></label>
+            <label>Term<select value={term} onChange={e=>setTerm(e.target.value)}>
+              {[...new Set([term,'Term 1','Term 2','Term 3'])].map(t=><option key={t}>{t}</option>)}
+            </select></label>
+            <label>Resumption date<input type="date" value={resumptionDate} onChange={e=>setResumptionDate(e.target.value)}/></label>
+            <label>Vacation date<input type="date" value={vacationDate} onChange={e=>setVacationDate(e.target.value)}/></label>
+          </div>
+          <h2>Assessment weights</h2>
+          <p>Class and exam scores must add up to 100%.</p>
+          <div className="hoa-fields">
+            <label>Class score (%)<input aria-label="Class weight" type="number" min="0" max="100" required value={classWeight} onChange={e=>setClassWeight(e.target.value)}/></label>
+            <label>Exam score (%)<input aria-label="Exam weight" type="number" min="0" max="100" required value={examWeight} onChange={e=>setExamWeight(e.target.value)}/></label>
+          </div>
+          <details><summary>Grading bands</summary>{gradingFields}</details>
+        </> : <>
         {!gradingOnly && <>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
           <div>
@@ -212,8 +237,7 @@ export default function AcademicSettingsManager({ onClose, onSaved, inline = fal
 
           </select>
         </div>}
-        <p>Enter the school's approved letter equivalents for all nine bands. Leave every letter blank to use numerical grades only.</p>
-        <table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr><th>Minimum</th><th>Maximum</th><th>Grade</th><th>Letter</th><th>Remarks</th></tr></thead><tbody>{bands.map((band,index)=><tr key={index}>{['min','max','grade','letter','remarks'].map(field=><td key={field} style={{padding:4}}><input aria-label={`Band ${index+1} ${field}`} type={['remarks','letter'].includes(field)?'text':'number'} value={band[field] ?? (field==='letter' ? band.letter_grade : '') ?? ''} disabled={saving} onChange={event=>{dirty.current=true;setBands(current=>current.map((row,position)=>position===index?{...row,[field]:event.target.value}:row));}} style={{width:'100%',minWidth:field==='remarks'?140:50,padding:8,boxSizing:'border-box'}} /></td>)}</tr>)}</tbody></table>
+        {gradingFields}
         {!gradingOnly && <>
         <p>Institution and campus names are shown for reference. They are not saved by academic settings.</p>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
@@ -271,6 +295,7 @@ export default function AcademicSettingsManager({ onClose, onSaved, inline = fal
         </div>
         </>}
 
+        </>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           {onClose && !inline && (
             <button
@@ -286,7 +311,7 @@ export default function AcademicSettingsManager({ onClose, onSaved, inline = fal
             disabled={saving}
             style={{ padding: '10px 24px', borderRadius: 6, border: 'none', background: '#0284c7', color: '#fff', fontWeight: 900, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
           >
-            <Save size={16} /> {gradingOnly ? 'Save Grading Settings' : 'Save & Synchronize Academic Settings'}
+            <Save size={16} /> {headView ? 'Save changes' : gradingOnly ? 'Save Grading Settings' : 'Save & Synchronize Academic Settings'}
           </button>
         </div>
       </form>

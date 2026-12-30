@@ -14,16 +14,56 @@ for (const portal of ['admin','teacher','student','parent','accountant']) {
 const browser = await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE});
 try {
   const page = await browser.newPage();
+  await page.addInitScript(()=>{ window.printCount=0; window.print=()=>{ window.printCount++; }; });
   const errors = [], requests = [];
   page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(45000);
-  page.on('pageerror', e => errors.push(e.message));
+  page.on('pageerror', e => {errors.push(e.message); console.error(e.message);});
+  const learner = {id:randomUUID(),student_id_code:'TEST-001',full_name:'Test Learner',class_level:'Basic 1',sub_class:'Basic 1A'};
+  const scores = ['Mathematics','Science','English','Computing'].map((subject,i)=>({
+    id:'score-'+i,student_id:learner.id,student_name:learner.full_name,subject,academic_year:'2026/2027',
+    class_level:'Basic 1',sub_class:'Basic 1A',term:i%2?'Term 2':'Term 1',class_score:30,
+    exam_score:40+i,total_score:70+i,status:i<2?'Pending Approval':'Approved'
+  }));
+  let settings = {academicYear:'2026/2027',academicTerm:'Term 1',classTestWeight:50,examWeight:50,version:1};
+  let published = 0;
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin !== base) return route.abort();
     if (!url.pathname.startsWith('/api/')) return route.continue();
     const path = url.pathname.split('/api/v1').pop();
     requests.push(path);
-    return route.fulfill({json: path === '/academic/settings' ? {academicYear:'2026/2027',academicTerm:'Term 1'} : []});
+    let json = [];
+    if (path === '/academic/settings') {
+      if (route.request().method()==='PUT') settings={...settings,...route.request().postDataJSON(),version:2};
+      json=settings;
+    }
+    if (path === '/students') json=[learner];
+    if (path === '/academic/catalog/subjects') json=['Music','English'];
+    if (path === '/exams/registrations') json=[{id:'reg',student_id:learner.id,class_level:'Basic 1',
+      sub_class:'Basic 1A',term:'Term 1',academic_year:'2026/2027',subjects:['Music'],score_entry_ready:true}];
+    if (path === '/sims/score-sheets/entry') {
+      const body=route.request().postDataJSON();
+      const row=body.scores[0];
+      const exam=row.exam_score!=null || row.raw_exam_score!=null || row.has_exam_score;
+      json={entry:{...body,...row,id:'entry-test',student_id:learner.id,has_exam_score:Boolean(exam),
+        status:exam?'Pending Approval':'Class Score Recorded',class_score_converted:32,
+        exam_score_converted:exam?48:null,total_score:exam?80:null}};
+      delete json.entry.scores;
+    }
+    if (path === '/academic/catalog/classes') json=['Basic 1'];
+    if (path === '/academic/assessment-reports') json={reports:[{
+      student_name:learner.full_name,student_id:learner.id,student_code:learner.student_id_code,
+      class_level:'Basic 1',sub_class:'Basic 1A',attendance_percentage:90,
+      rows:[{subject:'English',class_score:30,exam_score:42,total:72,grade:3}],summary:{total_score:72}
+    }]};
+    if (path === '/sims/score-sheets') json=scores;
+    if (path === '/sims/score-sheets/score-0') json=scores[0];
+    if (path === '/sims/test-results/score-0/publish') {
+      published++;
+      scores[0].status='Approved';
+      json={status:'PUBLISHED',score_sheet_id:'score-0'};
+    }
+    return route.fulfill({json});
   });
   await page.goto(base+'/tests/store-harness.html?view=admin-alerts');
   await page.waitForFunction(() => window.testStore);
@@ -34,22 +74,97 @@ try {
   const mount = role => page.evaluate(([role,id]) => window.mountStore(role,true,id), [role,randomUUID()]);
   const sidebar = page.locator('aside button > span:nth-child(2)');
   await mount('academics');
-  await page.getByText('Academic Dashboard').waitFor();
-  assert.deepEqual(await sidebar.allTextContents(), pages);
-  await page.locator('aside').getByText('HEAD OF ACADEMICS', {exact:true}).waitFor();
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent('says_navigate',
-    {detail:{portal:'admin',nav:'Payroll Management',isCreatingApp:true}})));
-  await page.locator('.dashboard-search__input').focus();
-  await page.locator('.dashboard-search__item-title').first().waitFor();
-  assert.deepEqual(await page.locator('.dashboard-search__item-title').allTextContents(), pages);
-  await page.getByText('Academic Dashboard').waitFor();
-  await page.locator('.dashboard-search__item-title').nth(1).click();
-  await page.getByText('Open Score Sheet [Entry]',{exact:false}).first().waitFor();
-  assert.doesNotMatch(await page.locator('main').innerText(), /Register (Candidates )?for Exams|Student Roster/i);
-  await sidebar.nth(2).click();
-  await page.getByText('Save & Synchronize Academic Settings').waitFor();
-  await sidebar.nth(3).click();
+  const nav = page.locator('.hoa nav button');
+  const home = page.locator('.hoa .grid');
+  await home.getByText('Mathematics').waitFor();
+  assert.equal(await nav.count(),3);
+  assert.equal(await page.locator('.portal__sidebar,.topbar').count(),0);
+  await page.evaluate(() => ['Payroll Management','Dashboard'].forEach(nav=>window.dispatchEvent(
+    new CustomEvent('says_navigate',{detail:{portal:'admin',nav,isCreatingApp:true}}))));
+  await page.locator('h1').getByText('Academics',{exact:true}).waitFor();
+  if(process.env.SNAP_DIR) await page.screenshot({path:process.env.SNAP_DIR+'/home.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.SNAP_DIR) await page.screenshot({path:process.env.SNAP_DIR+'/mobile.png',fullPage:true});
+  await page.setViewportSize({width:1400,height:950});
+  const search=page.getByLabel('Search subjects or classes');
+  await search.fill('english');
+  assert.equal(await home.locator('tbody tr').count(),1);
+  await home.getByRole('button',{name:'Open'}).click();
+  await page.getByRole('dialog').getByText('Test Learner').waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'Close'}).click();
+  await search.fill('');
+  await page.getByLabel('Filter score sheets by class').selectOption({index:1});
+  for(const button of [home.getByText('Enter scores'),...await home.locator('.link').all()]){
+    await button.click();
+    const dialog=page.getByRole('dialog');
+    await dialog.locator('select').first().waitFor();
+    if ((await button.innerText()).includes('terminal report')) {
+      await dialog.getByLabel('Class level',{exact:true}).selectOption('Basic 1');
+      if ((await button.innerText()).includes('Individual')) await dialog.getByLabel('Student',{exact:true}).selectOption(learner.id);
+      await dialog.getByText('Preview report',{exact:true}).click();
+      await dialog.getByRole('button',{name:'Print / Save PDF'}).click();
+    }
+    await dialog.getByRole('button',{name:/Close/}).first().click();
+  }
+  await nav.nth(1).click();
+  if(process.env.SNAP_DIR) await page.screenshot({path:process.env.SNAP_DIR+'/settings.png',fullPage:true});
+  await page.getByLabel('Class weight').fill('40');
+  await page.getByLabel('Exam weight').fill('60');
+  await page.getByText('Grading bands').click();
+  assert.equal(await page.getByLabel('Band 1 min').count(),1);
+  await page.getByText('Save changes').click();
+  await page.getByText(/Academic Settings Synchronized/).waitFor();
+  assert.equal(settings.classTestWeight,40);
+  await nav.first().click();
+  await home.locator('tr').filter({hasText:'Mathematics'}).getByText('Review',{exact:true}).click();
+  await page.getByText('Show all scores').waitFor();
+  if(process.env.SNAP_DIR) await page.screenshot({path:process.env.SNAP_DIR+'/results.png',fullPage:true});
+  const approve=page.getByRole('button',{name:/Approve Result/});
+  assert.equal(await approve.count(),1);
+  await page.getByText('Show all scores').click();
+  assert.equal(await approve.count(),2);
+  await page.locator('tr').filter({hasText:'Mathematics'}).getByRole('button',{name:/Approve Result/}).click();
+  await page.getByText(/APPROVED by Head of Academics/).waitFor();
+  assert.equal(published,1);
+  await nav.first().click();
+  await home.getByText('Review results').click();
   await page.getByText('Export Filtered Results (CSV)').waitFor();
+  const periods=page.locator('select').filter({hasText:'All periods'});
+  for (const term of ['Term 1','Term 2']) {
+    await periods.selectOption(term+' · 2026/2027');
+    const file=page.waitForEvent('download');
+    await page.getByText('Export Filtered Results (CSV)').click();
+    const csv=await (await import('node:fs/promises')).readFile(await (await file).path(),'utf8');
+    assert.match(csv,term==='Term 1'?/71(\.0+)?%/:/73(\.0+)?%/);
+  }
+  await page.getByText('Print Class Results Sheet').click();
+  await page.getByText('View Transcript PDF').click();
+  const transcript=page.getByRole('dialog');
+  assert.match(await transcript.innerText(),/Term 2 · 2026\/2027/i);
+  await transcript.getByText('Print / Save PDF').click();
+  assert.equal(await page.evaluate(()=>window.printCount),4);
+  await page.emulateMedia({media:'print'});
+  assert.equal(await page.locator('.hoa-shell').isVisible(),false);
+  assert.ok(await page.locator('.official-transcript-printable').isVisible());
+  await page.emulateMedia({media:'screen'});
+  await transcript.getByRole('button',{name:/Close/}).click();
+  await nav.first().click();
+  await home.getByText('Enter scores').click();
+  const form=page.getByRole('dialog');
+  await form.getByLabel("Student's Name",{exact:true}).selectOption(learner.id);
+  await form.getByLabel('Subject title',{exact:true}).selectOption('Music');
+  for (const label of ['Arrival test','Class test 1','Class test 2','Class test 3']) await form.getByLabel(label,{exact:true}).fill('80');
+  await form.getByText('Save class scores',{exact:true}).click();
+  await form.getByText(/Class scores saved to the database/).waitFor();
+  await form.getByLabel('Exam score',{exact:true}).fill('80');
+  await form.getByText('Submit exam for approval').click();
+  await form.getByText(/Exam score saved to the database/).waitFor();
+  await form.getByRole('button',{name:/View Test Roll/}).click();
+  await form.getByText(/Saved test roll/).waitFor();
+  await form.getByRole('button',{name:/Hide Test Roll/}).click();
+  await form.getByRole('button',{name:/Close/}).first().click();
+  assert.equal(requests.filter(path=>path==='/sims/score-sheets/entry').length,2);
   assert.equal(await page.evaluate(() => localStorage.getItem('says_admin_active_nav')), 'Payroll Management');
   assert.ok(requests.includes('/results'));
   assert.doesNotMatch(requests.join(' '), /finance|payroll|users|staff|payment-vouchers|applications|fees|security-alerts/);

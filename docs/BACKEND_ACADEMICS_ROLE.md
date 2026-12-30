@@ -23,11 +23,10 @@ Example verified session user, using a synthetic ID
 
 ## Permissions
 
-The role uses the school's existing records. The dashboard shows pending results and links to the other three sections. The role can manage school-wide academic settings and moderate exam results. Preserve separate Head Admin controls for enrolment verification and final report authorization.
+The role uses the school's existing records. Sign-in opens Academics directly. The navigation shows three sections and the pending result count. The role can manage school-wide academic settings and moderate exam results. Preserve separate Head Admin controls for enrolment verification and final report authorization.
 
 | Section | Permitted API operations |
 | --- | --- |
-| Dashboard | Compute pending counts from results and score sheets. No general admin statistics are needed. |
 | Academics | Read `GET /sims/score-sheets` and `GET /sims/score-sheets/{id}`. Save scores with `POST /sims/score-sheets/entry`. Read and print reports from `GET /academic/assessment-reports`. |
 | Academic Settings | `GET /academic/settings` and `PUT /academic/settings` for academic fields only. |
 | Transcripts & Results | Read `GET /results` and score sheets, export and print. Use `PATCH /results/{id}/status` for approval or decline and `POST /sims/test-results/{id}/publish` for eligible submissions. |
@@ -41,6 +40,6 @@ The role uses the school's existing records. The dashboard shows pending results
 ## Enforcement and release checks
 
 - Authorize each API operation using the verified account and school. Deny unlisted operations by default. Reject unauthenticated requests with HTTP 401 and disallowed operations with HTTP 403. Invalidate sessions after role changes or suspension.
-- Test creation, editing, PIN verification and refresh in staging. Confirm the four sections above appear once in navigation and search. Test score entry, settings, report printing, approval and decline using synthetic records.
+- Test creation, editing, PIN verification and refresh in staging. Confirm only the three academic sections appear in navigation. Verify that Dashboard, global search and the Admin sidebar are absent. Test score entry, settings, report printing, approval and decline using synthetic records.
 - Verify direct requests for other schools, user management, credentials, finance, payroll, billing, vouchers, admissions, staff, roster changes, exam registration changes, messaging, timetable and security operations are denied. Test a mixed settings payload containing a fee change and confirm no fields are written.
 - Confirm existing Head Admin and Sub-Admin accounts retain their sections. Enable the API policy before releasing the client. To roll back, suspend affected accounts and invalidate sessions before disabling the role. Preserve account history and audit records.

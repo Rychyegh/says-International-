@@ -106,6 +106,7 @@ export default function Topbar({ activePortal, isAuthed, onSignOut, adminRole })
     };
   }, []);
 
+  if (activePortal === "admin" && currentAdminRole === "academics") return null;
   return (
     <header className={`topbar ${scrolled ? 'topbar--scrolled' : ''}`} role="banner">
       <div className="topbar__inner">
