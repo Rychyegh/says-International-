@@ -9,6 +9,7 @@ import './SavedBillManager.css';
 
 export default function SavedBillManager({ onClose, onPrepareBill, allowedBills }) {
   const { studentFees: allBills = [], refreshAccounts, isRefreshingBackend, isLoadingBackend, syncErrors = {}, resourceStatus = {} } = usePortalData();
+  const scoped = allowedBills != null;
   const studentFees = allowedBills ?? allBills;
   const [search, setSearch] = useState(''), [classLevel, setClassLevel] = useState(''), [editingSelection, setEditing] = useState(null), [notice, setNotice] = useState('');
   const editing = editingSelection && (studentFees.find(bill => String(bill.id) === String(editingSelection.id)));
@@ -16,7 +17,7 @@ export default function SavedBillManager({ onClose, onPrepareBill, allowedBills 
   const rows = studentFees.filter(bill => (!classLevel || bill.classLevel === classLevel) && `${bill.studentName} ${bill.studentId} ${bill.billId || bill.id}`.toLowerCase().includes(search.toLowerCase()));
   return <ViewportModal className="bill-manager-overlay" onClose={onClose} aria-labelledby="bill-manager-title">
     <section className="bill-manager">
-      <header className="bm-header"><div><span className="bm-eyebrow">STUDENT BILLING</span><h2 id="bill-manager-title">{editing ? 'Edit student bill' : 'Manage saved bills'}</h2><p>{editing ? 'Review the fees, make your changes, then save.' : 'Find a student and click Edit bill to update their fees.'}</p></div><button type="button" className="bm-icon" aria-label="Close bill manager" onClick={onClose}><X size={19}/></button></header>
+      <header className="bm-header"><div><span className="bm-eyebrow">STUDENT BILLING</span><h2 id="bill-manager-title">{editing ? 'Edit student bill' : 'Manage saved bills'}</h2><p>{editing ? 'Review the fees, make your changes, then save.' : scoped ? 'You can only edit bills you prepared within your assigned classes. All classes includes only those bills.' : 'Find a student and click Edit bill to update their fees.'}</p></div><button type="button" className="bm-icon" aria-label="Close bill manager" onClick={onClose}><X size={19}/></button></header>
       <div className="bm-body">
         <div className="bm-steps"><span className={!editing ? 'active' : ''}>1 <b>Find bill</b></span><span className={editing ? 'active' : ''}>2 <b>Edit fees / add services</b></span><span>3 <b>Save changes</b></span></div>
         {notice && <p className="bm-success" role="status"><CheckCircle2 size={17}/>{notice}</p>}
@@ -25,8 +26,12 @@ export default function SavedBillManager({ onClose, onPrepareBill, allowedBills 
           <p className="bm-hint">Compulsory fees are billed first. Add bus, feeding or another optional service to a student's existing bill only when requested.</p>
           {blocked && <p role="alert" className="bm-warning">{syncErrors.feesRes || syncErrors.connection || 'Loading saved bills…'} Editing is available once the saved records are verified.</p>}
           <div className="bm-table-scroll"><table><thead><tr><th>Student</th><th>Class / period</th><th>Billed</th><th>Paid</th><th>Balance</th><th>Action</th></tr></thead><tbody>{rows.map(bill=><tr key={bill.id}><td><strong>{bill.studentName || 'Unnamed student'}</strong><small>{bill.studentId}</small></td><td>{bill.classLevel}<small>{bill.academicYear} · {bill.term}</small></td><td>{money(bill.billedAmount)}</td><td>{money(bill.paidAmount)}</td><td>{money(bill.balance)}</td><td><button className="bm-edit" type="button" disabled={blocked} onClick={() => {setEditing(bill);setNotice('');}} aria-label={`Edit bill for ${bill.studentName}`}><Pencil size={13}/>{savedBillItems(bill).length ? 'Edit bill' : 'View account'}</button></td></tr>)}</tbody></table></div>
-          {!rows.length && <p className="bm-empty">No saved bills match your search. Prepare and post a compulsory bill first if this student has no saved invoice.</p>}
-          <p className="bm-record-count">{rows.length} saved bill{rows.length === 1 ? '' : 's'}</p>
+          {!blocked && !rows.length && <p className="bm-empty" role="status">
+            {studentFees.length ? 'No saved bills match your filters. Clear the search and select All classes.'
+              : scoped ? 'No saved bills are available to this account. If a bill already exists, ask the Head Admin or Accountant to review it. Do not post it again.'
+              : 'No saved bills are available.'}
+          </p>}
+          {!blocked && <p className="bm-record-count">{rows.length} saved bill{rows.length === 1 ? '' : 's'}</p>}
         </>}
       </div>
     </section>

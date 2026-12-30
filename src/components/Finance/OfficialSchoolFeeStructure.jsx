@@ -495,7 +495,9 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       const notice = [
         result.reconciliationPending ? 'Ledger confirmation pending. Do not repost.' : (result.posted || 0) + ' bill(s) confirmed.',
         !options.studentId && skipped && skipped + ' already billed for this term. No duplicate posted.',
-        options.studentId && skipped && duplicate,
+        options.studentId && skipped && (delegated
+          ? 'A bill already exists for this student and term. No new bill was posted. Check Edit saved bills. If the bill is missing, ask the Head Admin or Accountant to review it. Sub Admins can only edit bills they prepared within their assigned classes.'
+          : duplicate),
         result.errors?.[0] || (!skipped && !result.posted && 'No eligible students selected.'),
       ].filter(Boolean).join(' ');
       setPostBillSuccessData(null);

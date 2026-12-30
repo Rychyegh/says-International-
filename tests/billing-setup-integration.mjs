@@ -150,7 +150,14 @@ try {
   await bulk.click();
   await page.getByText(/2 already billed/).first().waitFor();
   assert.deepEqual(fees.map(f=>f.student_id).sort(),students.slice(0,2).map(s=>s.id).sort());
+  for (const fee of fees) fee.prepared_by_id = head.id;
   await button('Edit saved bills').click();
+  const manager = page.locator('.bill-manager');
+  await manager.getByRole('button',{name:'Refresh',exact:true}).click();
+  await manager.getByText(/No saved bills are available to this account/).waitFor();
+  assert.equal(await manager.locator('tbody tr').count(),0);
+  for (const fee of fees) fee.prepared_by_id = sub.id;
+  await manager.getByRole('button',{name:'Refresh',exact:true}).click();
   await button(/Edit bill for/).first().click();
   await button('Add optional fee').click();
   const optional=page.getByLabel('Select optional fee');
