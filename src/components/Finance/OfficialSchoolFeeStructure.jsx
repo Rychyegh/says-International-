@@ -121,8 +121,8 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
   const portalData = usePortalData();
   const onboardedStudents = portalData?.onboardedStudents || [];
   const delegated = getAuthUser()?.role === 'sub_admin' || adminRole === 'sub_admin';
-  const studentFees = useMemo(() => (portalData?.studentFees || []).filter(row =>
-    !delegated || !row.preparedById || row.preparedById === getAuthUser()?.id),[portalData?.studentFees,delegated]);
+  // The API checks the saved invoice and current student against the billing allocation.
+  const studentFees = portalData?.studentFees || [];
   const periodForStudent = student => billingPeriod(student || {}, portalData?.semesterRegistrations || [], portalData?.applications || [], portalData?.academicSettings || {});
   const periodLabel = student => billingPeriodLabel(periodForStudent(student));
   const resolvedAdminRole = adminRole || (typeof window !== 'undefined' ? localStorage.getItem('says_admin_role') : '') || '';
@@ -504,7 +504,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
         result.reconciliationPending ? 'Ledger confirmation pending. Do not repost.' : (result.posted || 0) + ' bill(s) confirmed.',
         !options.studentId && skipped && skipped + ' already billed for this term. No duplicate posted.',
         options.studentId && skipped && (delegated
-          ? 'A bill already exists for this student and term. No new bill was posted. Check Edit saved bills. If the bill is missing, ask the Head Admin or Accountant to review it. Sub Admins can only edit bills they prepared within their assigned classes.'
+          ? 'A bill already exists for this student and term. No new bill was posted. Check Edit saved bills. If the bill is missing, ask the Head Admin or Accountant to review it.'
           : duplicate),
         result.errors?.[0] || (!skipped && !result.posted && 'No eligible students selected.'),
       ].filter(Boolean).join(' ');
@@ -1209,7 +1209,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
           </div>
         </div>
 
-        {editingSavedBills && <SavedBillManager allowedBills={delegated ? studentFees.filter(row=>liveClassStudents.some(student=>[student.studentUuid,student.id,student.studentId].includes(row.studentUuid || row.studentId))) : undefined} onClose={() => setEditingSavedBills(false)} onPrepareBill={bill => {setEditingSavedBills(false);const student = onboardedStudents.find(s => [s.id,s.studentId].filter(Boolean).some(id => String(id) === String(bill.studentId)));if (student) handleSelectStudentForBill(student);else setActiveBillingView('single_student');}}/>}
+        {editingSavedBills && <SavedBillManager allowedBills={delegated ? studentFees.filter(row=>liveClassStudents.some(student=>[student.studentUuid,student.id,student.studentId].filter(Boolean).map(String).includes(String(row.studentUuid || row.studentId)))) : undefined} onClose={() => setEditingSavedBills(false)} onPrepareBill={bill => {setEditingSavedBills(false);const student = onboardedStudents.find(s => [s.id,s.studentId].filter(Boolean).some(id => String(id) === String(bill.studentId)));if (student) handleSelectStudentForBill(student);else setActiveBillingView('single_student');}}/>}
         <div className="fee-header-actions no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="fee-btn fee-btn-edit-saved" onClick={() => setEditingSavedBills(true)}><Edit3 size={15}/> Edit saved bills</button>
           <button

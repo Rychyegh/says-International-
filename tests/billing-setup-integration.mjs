@@ -52,6 +52,15 @@ await page.route('**/*',async route=>{
     json={...q,ready,schedule_key:snapshot.feeSchedule[q.class_section]?q.class_section:q.class_level,
       schedule_version:snapshot.version,compulsory_count:1,detail:'Invalid income mapping'};
   }
+  if(write && path==='/finance/fees/'+fees[0]?.id+'/items'){
+    const body=req.postDataJSON();
+    assert.ok(req.headers()['idempotency-key']);
+    assert.equal(body.expected_version,1);
+    assert.equal(body.reason,'Correct tuition');
+    assert.deepEqual(body.items.map(i=>i.amount),[300,65,12]);
+    Object.assign(fees[0],{items_breakdown:body.items,billed_amount:377,balance:327,version:2});
+    json={invoice:fees[0]};
+  }
   if(path==='/finance/fees')json={studentFees:fees};
   if(path==='/finance/bills/student' && req.method()==='POST'){
     const bill=req.postDataJSON();
@@ -66,7 +75,7 @@ await page.route('**/*',async route=>{
     assert.ok(checks.some(q=>q.student_id===bill.student_id));
     status=201;
     json={id:randomUUID(),invoice_id:randomUUID(),total_billed:bill.total_payable};
-    fees.push({...bill,class_section:undefined,id:json.invoice_id,billed_amount:bill.total_payable,paid_amount:0,balance:bill.total_payable,version:1});
+    fees.push({...bill,class_section:undefined,id:json.invoice_id,billed_amount:bill.total_payable,paid_amount:50,balance:bill.total_payable-50,version:1});
   }
   await route.fulfill({json,status});
 });
@@ -107,6 +116,16 @@ try {
   const bulk=button(/Bulk Post to Class/);
   assert.ok(await bulk.isDisabled());
   assert.equal(await button('Basic 1B').count(),0);
+  // Simulate an out-of-scope invoice in a stale client cache.
+  fees.push({id:randomUUID(),student_id:students[2].id,student_name:'Learner 2',
+    class_level:'Basic 1',class_section:'Basic 1B',prepared_by_id:head.id,billed_amount:120});
+  await button('Edit saved bills').click();
+  const manager = page.locator('.bill-manager');
+  await manager.getByRole('button',{name:'Refresh',exact:true}).click();
+  await manager.getByText(/No saved bills are available to this account/).waitFor();
+  assert.equal(await manager.locator('tbody tr').count(),0);
+  await button('Close bill manager').click();
+  fees.pop();
   assert.equal(await button('Save billing class').count(),0);
   await open(head,'User Access Control (UAC)');
   await page.getByTitle('Edit Role & Details').first().click();
@@ -150,13 +169,9 @@ try {
   await bulk.click();
   await page.getByText(/2 already billed/).first().waitFor();
   assert.deepEqual(fees.map(f=>f.student_id).sort(),students.slice(0,2).map(s=>s.id).sort());
-  for (const fee of fees) fee.prepared_by_id = head.id;
+  // Existing invoice prepared by a different authorized user.
+  fees[0].prepared_by_id = head.id;
   await button('Edit saved bills').click();
-  const manager = page.locator('.bill-manager');
-  await manager.getByRole('button',{name:'Refresh',exact:true}).click();
-  await manager.getByText(/No saved bills are available to this account/).waitFor();
-  assert.equal(await manager.locator('tbody tr').count(),0);
-  for (const fee of fees) fee.prepared_by_id = sub.id;
   await manager.getByRole('button',{name:'Refresh',exact:true}).click();
   await button(/Edit bill for/).first().click();
   await button('Add optional fee').click();
@@ -183,6 +198,20 @@ try {
   assert.match(await compulsory.innerText(),/New lab/);
   await compulsory.selectOption('0');
   assert.equal(await page.getByLabel('Item 3 amount').inputValue(),'12');
+  await page.getByLabel('Item 1 amount').fill('300');
+  assert.ok(await button('Save bill changes').isDisabled());
+  await page.getByPlaceholder(/Reason for changes/).fill('Correct tuition');
+  await button('Save bill changes').click();
+  await page.getByText(/Bill saved. The latest/).waitFor();
+  assert.equal(fees[0].version,2);
+  await open(sub);
+  await button('Edit saved bills').click();
+  await button(/Edit bill for/).first().click();
+  assert.equal(await page.getByLabel('Item 1 amount').inputValue(),'300');
+  assert.equal(await page.getByLabel('Item 2 amount').inputValue(),'65');
+  assert.equal(await page.getByLabel('Item 3 amount').inputValue(),'12');
+  assert.equal(fees[0].prepared_by_id,head.id);
+  assert.match(await page.locator('.be-totals').last().innerText(),/377\.00[\s\S]*50\.00[\s\S]*327\.00/);
   assert.deepEqual(errors,[]);
   console.log('PASS assignment, session reload, readiness, shared rates, section save, individual and bulk posting, duplicate prevention');
 } catch(e){
