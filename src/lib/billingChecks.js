@@ -69,7 +69,11 @@ export function verifyIncomeAccounts(rates, accounts) {
   }
 }
 
-export function schoolDueDate(settings,year,term) {
-  if (settings?.academicYear!==year || settings?.academicTerm!==term) return '';
-  return String(settings.billDueDate || settings.feeDueDate || settings.bill_due_date || settings.fee_due_date || '').slice(0,10);
+export function schoolDueDate(settings,year,term,now = new Date()) {
+  if (settings && settings.academicYear === year && settings.academicTerm === term) {
+    const date = String(settings.billDueDate || settings.feeDueDate || settings.bill_due_date || settings.fee_due_date || '').slice(0,10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
+        new Date(date).toISOString().slice(0,10) === date) return date;
+  }
+  return new Intl.DateTimeFormat('sv-SE', {timeZone:'Africa/Accra',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 }

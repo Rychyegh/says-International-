@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE});
 const page=await browser.newPage();
+const today=new Date().toISOString().slice(0,10);
 const base=process.env.TEST_BASE_URL || 'http://127.0.0.1:5184';
 const settings={academicYear:'2026/2027',academicTerm:'Term 1'};
 const head={id:randomUUID(),role:'head_admin'};
@@ -54,7 +55,7 @@ await page.route('**/*',async route=>{
   if(path==='/finance/fees')json={studentFees:fees};
   if(path==='/finance/bills/student' && req.method()==='POST'){
     const bill=req.postDataJSON();
-    assert.equal(bill.due_date,'2027-01-15');
+    assert.equal(bill.due_date,today);
     assert.equal(bill.class_level,'Basic 1');
     assert.equal(bill.class_section,'Basic 1A');
     assert.ok(req.headers()['idempotency-key']);
@@ -120,17 +121,13 @@ try {
   ready=true;
   await button('Refresh billing setup').click();
   const verified=page.getByText('Saved compulsory rates verified.');
-  await page.getByText('Choose a bill due date before posting.').waitFor();
+  await verified.waitFor();
+  assert.equal(await page.getByLabel('Bill due date').inputValue(),today);
   await button(/Single Student Bill/).click();
   await page.locator('select').filter({hasText:'Choose Student to Bill'}).selectOption({index:1});
   const details=page.getByRole('region',{name:'Student posting details'});
-  await details.getByText('Choose a bill due date before posting.').waitFor();
   const post=button(/Post Single Bill to Ledger/);
-  await post.click();
-  assert.equal(fees.length,0);
-  const due=details.getByLabel('Bill due date');
-  assert.ok(await due.evaluate(el=>el===document.activeElement));
-  await due.fill('2027-01-15');
+  assert.equal(await details.getByLabel('Bill due date').inputValue(),today);
   await details.getByText('Ready to post compulsory fees.').waitFor();
   await post.click();
   await button('Done / Dismiss').click();

@@ -77,3 +77,13 @@ test('conflicting, inactive and non-income account mappings stop the template wr
       snapshot,'Basic 1B',config),/verified active income/);
   }
 });
+
+test('auto-fill the term deadline or today in Ghana when no valid deadline applies',async()=>{
+  const {schoolDueDate}=await import('../src/lib/billingChecks.js');
+  const settings={academicYear:'2026/2027',academicTerm:'Term 1',feeDueDate:'2027-01-15'};
+  const date=options=>schoolDueDate(options,'2026/2027','Term 1',new Date('2026-12-31T23:30:00-01:00'));
+  assert.equal(date(settings),'2027-01-15');
+  assert.equal(date(undefined),'2027-01-01');
+  assert.equal(date({...settings,academicTerm:'Term 2'}),'2027-01-01');
+  assert.equal(date({...settings,feeDueDate:'2027-02-30'}),'2027-01-01');
+});
