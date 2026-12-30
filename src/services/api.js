@@ -4,7 +4,7 @@ import { classTeacherCatalog } from '../lib/classTeacherCatalog.js';
 import { readAll } from '../lib/readAll.js';
 import { catalogNames } from '../lib/catalogNames.js';
 import { extractReportRemarks } from '../lib/terminalReportRemarks.js';
-import { assertCompulsoryInitialBill } from '../lib/initialBillRules.js';
+import { assertCompulsoryInitialBill, compulsoryBillBreakdown } from '../lib/initialBillRules.js';
 import { hasConfirmedPayment } from '../lib/pvPaymentHistory.js';
 import { feeTemplateSnapshot } from '../lib/feeTemplateContract.js';
 import { portalLink, isSessionVerificationError, sessionRoleAllowed } from '../lib/sessionVerification.js';
@@ -259,9 +259,14 @@ export async function request(endpoint, options = {}) {
 export function sanitizePostedBillItems(items = []) {
   return (Array.isArray(items) ? items : [])
     .map((item) => ({
-      details: String(item?.details || item?.description || item?.name || 'Fee item').trim().slice(0, 255) || 'Fee item',
-      amount: Number(item?.amount ?? item?.fee ?? 0) || 0,
+      details: String(item?.details || item?.description || item?.name || 'Fee item').trim(),
+      amount: Number(item?.amount ?? item?.fee ?? 0),
       serviceId: String(item?.catalog_item_id || item?.catalogItemId || item?.serviceId || item?.service_id || item?.id || '').trim(),
+      catalog_item_id: String(item?.catalog_item_id || item?.catalogItemId || item?.serviceId || item?.service_id || item?.id || '').trim(),
+      is_optional: item?.is_optional ?? item?.isOptional ?? item?.optional ?? false,
+      account_id: item?.account_id ?? item?.accountId,
+      account_code: item?.account_code ?? item?.accountCode,
+      account_name: item?.account_name ?? item?.accountName,
     }))
     .filter((item) => item.details);
 }
@@ -420,26 +425,22 @@ function validateBillAmounts(items) {
 
 const postingBills = new Set();
 
-function splitBillItemsForStudentLedger(items) {
+function splitBillItemsForStudentLedger(items = []) {
   let tuitionFee = 0;
   let stationeryFee = 0;
   const stationeryBreakdown = [];
-  items.forEach((item) => {
+  items.forEach(item => {
     const details = item.details;
-    const lower = details.toLowerCase();
-    if (/stationer|textbook|exercise book/.test(lower)) {
-      stationeryFee += item.amount;
-      stationeryBreakdown.push({
-        name: details.slice(0, 255) || 'Stationery',
-        cost: item.amount,
-      });
-      return;
+    if (/stationer|textbook|exercise book/i.test(details)) {
+      stationeryFee += Math.round(item.amount * 100);
+      stationeryBreakdown.push({ name: details.slice(0, 255) || 'Stationery', cost: item.amount });
+    } else {
+      tuitionFee += Math.round(item.amount * 100);
     }
-    tuitionFee += item.amount;
   });
   return {
-    tuition_fee: Math.round(tuitionFee * 100) / 100,
-    stationery_fee: Math.round(stationeryFee * 100) / 100,
+    tuition_fee: tuitionFee / 100,
+    stationery_fee: stationeryFee / 100,
     optional_services: [],
     stationery_package_breakdown: stationeryBreakdown,
   };
@@ -2359,12 +2360,13 @@ export const api = {
       student_id: bill.student_id || bill.studentId || '',
       student_name: bill.student_name || bill.studentName || '',
       class_level: classLevelForBillPost(bill.class_level || bill.classLevel),
-      items,
+      items: compulsoryBillBreakdown(items),
       total_amount: Number(bill.total_amount ?? bill.totalAmount) || items.reduce((sum, item) => sum + item.amount, 0),
       term: normalizeBillTerm(bill.term),
     };
     return await request('/finance/bills/post', {
       method: 'POST',
+      headers: { 'Idempotency-Key': await stableBillKey(payload) },
       body: JSON.stringify(payload),
     });
   },
@@ -2394,11 +2396,9 @@ export const api = {
       academic_year: academicYear.slice(0, 50),
       term: normalizeBillTerm(bill.term),
       class_level: bill.catalogueClass || classLevelForBillPost(bill.class_level || bill.classLevel),
-      items_breakdown: items.map(({ details, amount, serviceId }) => ({
-        details, amount, is_optional: false, ...(serviceId ? { catalog_item_id: serviceId } : {}),
-      })),
       tuition_fee: split.tuition_fee,
       stationery_fee: split.stationery_fee,
+      items_breakdown: compulsoryBillBreakdown(items),
       optional_services: split.optional_services,
       arrears_brought_forward: Number(bill.arrears_brought_forward || 0) || 0,
       scholarship_discount: Number(bill.scholarship_discount || 0) || 0,

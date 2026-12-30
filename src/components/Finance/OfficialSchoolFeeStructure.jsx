@@ -1,10 +1,10 @@
-import FeeTemplateSync from './FeeTemplateSync';
 import { savedBillItems } from '../../lib/savedBillItems';
 import { csvExport } from '../../lib/accountingRules';
 import { downloadText } from './AccountingUI';
 import { studentSavedBills, studentBillAmount } from '../../lib/studentSavedBills';
 import SavedBillManager from './SavedBillManager';
 import SavedBillStatement from './SavedBillStatement';
+import FeeTemplateSync from './FeeTemplateSync';
 import { billingPeriod, billingPeriodLabel } from '../../lib/billingPeriod.js';
 import SchoolPrintHeader from '../School/SchoolPrintHeader';
 import SchoolContactDetails from '../School/SchoolContactDetails';

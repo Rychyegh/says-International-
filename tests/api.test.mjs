@@ -152,7 +152,7 @@ test('failed admission retries keep one key and still reach the backend', async 
 test('bill retries retain amount and key, and mismatched totals never post', async () => {
   const calls=[];let fail=true;
   globalThis.fetch=async(url,opts)=>{calls.push({body:JSON.parse(opts.body),key:opts.headers['Idempotency-Key']});return fail?json({detail:'Unavailable'},503):json({bill_id:'bill',total_payable:123.45});};
-  const bill={studentId:'student-uuid',academicYear:'2026/2027',term:'Term 1',items:[{details:'Tuition',amount:100},{details:'Stationery',amount:23.45}],totalAmount:123.45,dueDate:'2027-01-01'};
+  const bill={studentId:'student-uuid',academicYear:'2026/2027',term:'Term 1',items:[{id:'saved-tuition',details:'Tuition',amount:100},{id:'saved-stationery',details:'Stationery',amount:23.45}],totalAmount:123.45,dueDate:'2027-01-01'};
   await assert.rejects(api.postStudentAcademicBill(bill));fail=false;await api.postStudentAcademicBill(bill);
   assert.equal(calls[0].key,calls[1].key);assert.equal(calls[1].body.total_payable,123.45);
   assert.equal(calls[1].body.tuition_fee+calls[1].body.stationery_fee,123.45);
@@ -161,6 +161,60 @@ test('bill retries retain amount and key, and mismatched totals never post', asy
   await assert.rejects(api.postStudentAcademicBill(bill),/different bill amount/);
   globalThis.fetch=async()=>json({success:true});
   await assert.rejects(api.postStudentAcademicBill(bill),/did not confirm/);
+});
+
+test('single and class-loop bill posts retain every compulsory catalogue identity and amount', async () => {
+  const learner={id:'11111111-1111-4111-8111-111111111111',level:'Basic 1',billingAcademicYear:'2026/2027',billingTerm:'Term 1'};
+  const calls=[];
+  globalThis.fetch=async(url,options)=>{
+    if(url.endsWith('/students')) return json([learner]);
+    const body=JSON.parse(options.body);
+    calls.push({body,key:options.headers['Idempotency-Key']});
+    return json({bill_id:'saved-bill',total_billed:123.45});
+  };
+  const items=[{id:'tuition-catalog-id',details:'Tuition',amount:100,accountId:'income-uuid'},
+    {catalog_item_id:'books-catalog-id',details:'Exercise books',amount:20.1,account_code:'4020'},
+    {id:'levy-catalog-id',details:'Compulsory feeding levy',amount:3.35,is_optional:false}];
+  const before=JSON.stringify(items);
+  const request={studentId:learner.id,classLevel:'Basic 1A',academicYear:'2026/2027',term:'Term 1',
+    items,totalAmount:123.45,dueDate:'2027-01-01'};
+  await api.postStudentAcademicBill(request);
+  const saved=await api.persistPostedAcademicBills({students:[learner],items,totalAmount:123.45,dueDate:'2027-01-01'});
+  assert.equal(saved.posted,1);
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[1].body.items_breakdown,calls[0].body.items_breakdown);
+  assert.deepEqual(calls[0].body.items_breakdown,[
+    {details:'Tuition',amount:100,is_optional:false,catalog_item_id:'tuition-catalog-id',account_id:'income-uuid'},
+    {details:'Exercise books',amount:20.1,is_optional:false,catalog_item_id:'books-catalog-id',account_code:'4020'},
+    {details:'Compulsory feeding levy',amount:3.35,is_optional:false,catalog_item_id:'levy-catalog-id'}]);
+  assert.equal(calls[0].body.tuition_fee,103.35);
+  assert.equal(calls[0].body.stationery_fee,20.1);
+  assert.deepEqual(calls[0].body.optional_services,[]);
+  assert.equal(JSON.stringify(items),before);
+  const originalKey=calls[0].key;
+  await api.postStudentAcademicBill(request);
+  assert.equal(calls.at(-1).key,originalKey);
+  await api.postStudentAcademicBill({...request,items:items.map((item,i)=>i?item:{...item,id:'different-saved-catalog-id'})});
+  assert.notEqual(calls.at(-1).key,originalKey);
+});
+
+test('missing catalogue IDs and invalid amounts never submit; duplicate response never counts as a new bill',async()=>{
+  let writes=0;
+  globalThis.fetch=async(url,options)=>{
+    if(!options?.method) return json([]);
+    writes++;
+    return json({detail:'Bill already exists; reconcile original invoice'},409);
+  };
+  const bill={studentId:'11111111-1111-4111-8111-111111111111',classLevel:'Basic 1',academicYear:'2026/2027',term:'Term 1',
+    items:[{details:'Tuition',amount:100}],totalAmount:100,dueDate:'2027-01-01'};
+  await assert.rejects(api.postStudentAcademicBill(bill),/saved catalogue ID/);
+  assert.equal(writes,0);
+  await assert.rejects(api.persistPostedAcademicBills({students:[{id:bill.studentId,level:'Basic 1',billingAcademicYear:'2026/2027',billingTerm:'Term 1'}],
+    items:[{id:'saved',details:'Tuition',amount:NaN}],totalAmount:100}), /valid non-negative amount/);
+  assert.equal(writes,0);
+  const conflict=await api.persistPostedAcademicBills({students:[{id:bill.studentId,level:'Basic 1',billingAcademicYear:'2026/2027',billingTerm:'Term 1'}],
+    items:[{id:'saved',details:'Tuition',amount:100}],totalAmount:100});
+  assert.equal(conflict.posted,0);assert.equal(conflict.failed,1);assert.equal(writes,1);
 });
 
 test('admissions use the published multipart metadata contract', async () => {
@@ -437,7 +491,7 @@ test('bill posts use each learner period instead of an old shared year', async (
   const body=JSON.parse(opts.body);posted.push(body);
   return json({bill_id:body.student_id,total_payable:100});
  };
- const result=await api.persistPostedAcademicBills({students,items:[{details:'Tuition',amount:100}],totalAmount:100,academicYear:'2025/2026',term:'Term 3'});
+ const result=await api.persistPostedAcademicBills({students,items:[{id:'saved-tuition',details:'Tuition',amount:100}],totalAmount:100,academicYear:'2025/2026',term:'Term 3'});
  assert.equal(result.posted,2);
  assert.deepEqual(posted.map(row=>[row.academic_year,row.term]),[['2026/2027','Term 1'],['2025/2026','Term 2']]);
  await assert.rejects(api.postStudentAcademicBill({studentId:students[0].id,items:[{details:'Tuition',amount:100}],totalAmount:100}),/registered academic year/);
@@ -578,7 +632,7 @@ test('single then overlapping bulk uses saved item IDs, skips only duplicate inv
 test('concurrent bill submissions send one request, and invalid amounts cannot post', async () => {
   let count = 0;
   globalThis.fetch = async () => { count++; return json({bill_id:'B',total_billed:20}); };
-  const bill = {studentId:'S1',academicYear:'2026/2027',term:'Term 1',items:[{details:'Tuition',amount:20}]};
+  const bill = {studentId:'S1',academicYear:'2026/2027',term:'Term 1',items:[{id:'saved-tuition',details:'Tuition',amount:20}]};
   const results = await Promise.allSettled([api.postStudentAcademicBill(bill),api.postStudentAcademicBill(bill)]);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
   await assert.rejects(api.persistPostedAcademicBills({items:[{details:'Fee',amount:1.555}]}),/two decimal/);
