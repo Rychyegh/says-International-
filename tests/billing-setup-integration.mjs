@@ -8,7 +8,7 @@ const today=new Date().toISOString().slice(0,10);
 const base=process.env.TEST_BASE_URL || 'http://127.0.0.1:5184';
 const settings={academicYear:'2026/2027',academicTerm:'Term 1'};
 const head={id:randomUUID(),role:'head_admin'};
-const sub={id:randomUUID(),role:'sub_admin',full_name:'Synthetic Assistant',phone:'0241234567',
+const sub={id:randomUUID(),role:'sub_admin',full_name:'Synthetic Assistant',is_class_teacher:true,phone:'0241234567',
   email:'assistant@example.test',is_active:true,billing_all_classes:false,billing_class_supported:true};
 const students=['A','A','B'].map((letter,i)=>({id:randomUUID(),full_name:'Learner '+i,student_id_code:'TEST-'+i,
   class_level:'Basic 1',class_section:'Basic 1'+letter,status:'Active'}));
@@ -147,6 +147,9 @@ try {
   await button('Save billing class').click();
   await page.getByText(/Confirmed billing class · All classes/).waitFor();
   assert.equal(sub.main_class,'@billing:creche-basic9:v1');
+  await open(head,'User Access Control (UAC)');
+  await page.getByText(/Billing class · All classes/).waitFor();
+  assert.ok(!(await page.locator('body').innerText()).includes(sub.main_class));
   await open(sub);
   await page.getByText(/Assigned billing class · All classes/).waitFor();
   const historical={invoice_id:randomUUID(),id:randomUUID(),student_id:randomUUID(),student_name:'EXAMPLE LEARNER',

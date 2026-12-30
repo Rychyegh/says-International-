@@ -1,3 +1,4 @@
+import { schoolGrant, allBillingClasses } from '../../lib/billingSetup';
 import BillingAllocation from '../Finance/BillingAllocation';
 import { portalLink } from '../../lib/sessionVerification';
 import { validClassTeacherSelection } from '../../lib/classTeacherCatalog';
@@ -130,8 +131,11 @@ function mapBackendUser(item) {
   const email = String(item.email || '').trim();
   const id = item.id || item._id || '';
   if (!id && !email) return null;
-  const designation = item.role === 'academics' ? '' : item.teacherDesignation || item.teacher_designation || item.designation || '';
-  const isClassTeacher = item.role !== 'academics' && (designation === 'class_teacher'
+  const isSubAdmin = item.role === 'sub_admin';
+  const mainClass = item.mainClass || item.main_class || '';
+  const assignedClass = item.assignedClass || item.assigned_class || item.class_assigned || '';
+  const designation = isSubAdmin || item.role === 'academics' ? '' : item.teacherDesignation || item.teacher_designation || item.designation || '';
+  const isClassTeacher = !isSubAdmin && item.role !== 'academics' && (designation === 'class_teacher'
     || item.role === 'class_teacher'
     || String(item.role || '').toLowerCase() === 'class teacher'
     || item.is_class_teacher === true
@@ -150,8 +154,10 @@ function mapBackendUser(item) {
     studentId: item.studentId || item.student_id || item.student_code || '',
     password: item.password || '',
     department: item.department || '',
-    mainClass: item.mainClass || item.main_class || '',
-    assignedClass: item.assignedClass || item.assigned_class || item.class_assigned || '',
+    billingAll: isSubAdmin && (item.billing_all_classes === true ||
+      (item.billing_all_classes == null && mainClass === schoolGrant)),
+    mainClass: mainClass === schoolGrant ? '' : mainClass,
+    assignedClass: assignedClass === schoolGrant ? '' : assignedClass,
     classLevel: item.classLevel || item.class_level || '',
     subClass: item.subClass || item.sub_class || '',
     createdAt: item.createdAt || item.created_at || '',
@@ -927,9 +933,9 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
                               <Shield size={12} />
                               {roleConfig.label}
                             </span>
-                            {(user.mainClass || user.assignedClass) && (
+                            {(user.billingAll || user.mainClass || user.assignedClass) && (
                               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, fontWeight: 600 }}>
-                                🏫 {user.mainClass ? `${user.role === 'sub_admin' ? 'Billing class' : 'Main class'}: ${user.mainClass}` : `Class: ${user.assignedClass}`}
+                                🏫 {user.billingAll ? 'Billing class · ' + allBillingClasses : user.mainClass ? `${user.role === 'sub_admin' ? 'Billing class' : 'Main class'}: ${user.mainClass}` : `Class: ${user.assignedClass}`}
                               </div>
                             )}
                           </td>
