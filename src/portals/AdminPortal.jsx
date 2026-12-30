@@ -1,4 +1,4 @@
-import { academicAdminPages } from '../lib/sessionVerification.js';
+import { academicAdminPages, academicRoleLabel } from '../lib/sessionVerification.js';
 import BulkScoreReview, { useScoreSelection } from '../components/Academic/BulkScoreReview';
 import { reportClass } from '../lib/terminalReportRecords';
 import TermEnrolmentVerification from '../components/Academic/TermEnrolmentVerification';
@@ -1084,7 +1084,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontWeight: 800, fontSize: 13, color: ADMIN_BG }}>Admin Portal</div>
               <span style={{ fontSize: 10, fontWeight: 900, padding: '3px 8px', borderRadius: 4, background: adminRole === 'head_admin' ? '#4a1d6e' : '#0284c7', color: '#fff' }}>
-                {academicsOnly ? 'ACADEMICS' : adminRole === 'head_admin' ? '👑 HEAD ADMIN' : '🛡️ SUB ADMIN'}
+                {academicsOnly ? academicRoleLabel.toUpperCase() : adminRole === 'head_admin' ? '👑 HEAD ADMIN' : '🛡️ SUB ADMIN'}
               </span>
             </div>
             <div style={{ fontSize: 11, color: '#6b21a8', marginTop: 4, fontWeight: 600 }}>
@@ -2922,7 +2922,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                         <th>Total</th>
                         <th>Grade</th>
                         <th>Approval Status</th>
-                        <th style={{ textAlign: 'right' }}>{academicsOnly ? 'Academics Action' : adminRole === 'sub_admin' ? 'Sub-Admin Action' : 'Academic Head Action'}</th>
+                        <th style={{ textAlign: 'right' }}>{academicsOnly ? `${academicRoleLabel} Action` : adminRole === 'sub_admin' ? 'Sub-Admin Action' : 'Academic Head Action'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2976,7 +2976,7 @@ export default function AdminPortal({ onSignOut, initialAdminRole }) {
                                 <button disabled={scoreSelection.busy}
                                   onClick={async () => {
                                     try {
-                                    const approver = academicsOnly ? 'Academics' : adminRole === 'sub_admin' ? 'Sub-Admin' : 'Academic Head';
+                                    const approver = academicsOnly ? academicRoleLabel : adminRole === 'sub_admin' ? 'Sub-Admin' : 'Academic Head';
                                     await approveResult(r.id, approver);
                                     setSuccessMsg(`Exam result for ${r.studentName || r.subject} APPROVED by ${approver}.`);
                                     setTimeout(() => setSuccessMsg(''), 5000);

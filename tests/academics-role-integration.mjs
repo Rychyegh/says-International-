@@ -36,6 +36,7 @@ try {
   await mount('academics');
   await page.getByText('Academic Dashboard').waitFor();
   assert.deepEqual(await sidebar.allTextContents(), pages);
+  await page.locator('aside').getByText('HEAD OF ACADEMICS', {exact:true}).waitFor();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('says_navigate',
     {detail:{portal:'admin',nav:'Payroll Management',isCreatingApp:true}})));
   await page.locator('.dashboard-search__input').focus();
@@ -61,10 +62,10 @@ try {
   await page.locator('aside').getByText('User Access Control (UAC)').click();
   await page.getByText('Create New User',{exact:true}).click();
   await page.locator('form').getByRole('button',{name:'Subject Teacher'}).click();
-  await page.locator('form').getByRole('button',{name:'Academics',exact:true}).click();
+  await page.locator('form').getByRole('button',{name:'Head of Academics',exact:true}).click();
   assert.equal(await page.locator('form [aria-label="Main Class"]').count(),0);
   assert.deepEqual(errors,[]);
-  console.log('Academics role integration passed');
+  console.log('Head of Academics role integration passed');
 } finally {
   await browser.close();
 }

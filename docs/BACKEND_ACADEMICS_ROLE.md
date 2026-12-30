@@ -1,11 +1,11 @@
-# Academics role for the Admin portal
+# Head of Academics role for the Admin portal
 
 **Release status** — The web client supports the new role locally. The following API changes and staging checks are required before enabling live accounts. All paths below are relative to `/api/v1`.
 
 ## Account setup and sign-in
 
 1. Add `academics` to the database role enum or constraint, request validators, session serializer and authorization policy. Preserve all existing roles, accounts and permissions. No automatic user reassignment is needed.
-2. Allow a Head Administrator to select **Academics** in **User Access Control → Create New User** or edit an existing account. Accept `role: "academics"` on `POST /users` and `PUT /users/{id}`. Keep existing name, email, password, phone and account-status validation. Require no class, subclass, billing allocation or teacher passcode. On role change, clear obsolete teacher flags and revoke prior grants in the same transaction.
+2. Allow a Head Administrator to select **Head of Academics** in **User Access Control → Create New User** or edit an existing account. Accept `role: "academics"` on `POST /users` and `PUT /users/{id}`. Keep existing name, email, password, phone and account-status validation. Require no class, subclass, billing allocation or teacher passcode. On role change, clear obsolete teacher flags and revoke prior grants in the same transaction.
 3. Return the saved ID and literal role in the account response and user directory. Keep role assignment out of public registration and self-service profile updates.
 4. Use the existing Admin sign-in at `/#/admin`. Accept the Admin portal on `POST /auth/login`, preserve the existing PIN setup and verification flow through `POST /auth/admin-pin` and `POST /auth/verify-admin-pin`, and return the current role on `GET /auth/me`. Use `academics` consistently in role claims and canonical role fields. Block protected data until verification completes.
 

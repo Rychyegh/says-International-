@@ -1,3 +1,4 @@
+import { academicRoleLabel } from '../../lib/sessionVerification.js';
 import { useScoreAlerts } from './useScoreAlerts';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
@@ -42,7 +43,7 @@ export default function Topbar({ activePortal, isAuthed, onSignOut, adminRole })
     ? (signedInName || 'Staff')
     : (signedInName || (isSubAdmin && activePortal === 'admin' ? 'Sub-Admin Officer' : (defaultUser.name || currentInfo.label)));
   const userRole = activePortal === 'admin'
-    ? (currentAdminRole === 'academics' ? 'Academics' : isSubAdmin ? 'Sub-Administrator' : currentAdminRole === 'head_admin' ? 'Head Administrator' : 'Administrator')
+    ? (currentAdminRole === 'academics' ? academicRoleLabel : isSubAdmin ? 'Sub-Administrator' : currentAdminRole === 'head_admin' ? 'Head Administrator' : 'Administrator')
     : (authUser?.role
       ? (authUser.role.charAt(0).toUpperCase() + authUser.role.slice(1))
       : defaultUser.role);

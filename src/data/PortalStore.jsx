@@ -1,3 +1,4 @@
+import { academicRoleLabel } from '../lib/sessionVerification.js';
 import {confirmBatch} from '../lib/examAllocation';
 import { ensureTermEnrolment, enrolmentPeriod } from '../lib/termEnrolment';
 import { findScoreEntry, matchesScoreEntry, isPublished, canApproveScore, scoreReviewKey, scoreSubjects, periodPlacement } from '../lib/scoreScope.js';
@@ -121,7 +122,7 @@ export function directoryProfileFromUser(user = {}) {
     role = 'Head Administrator';
     subject = subject || 'Administration';
   } else if (raw === 'academics') {
-    role = 'Academics';
+    role = academicRoleLabel;
     subject = subject || 'Academics';
   } else if (raw === 'sub_admin' || raw === 'sub-administrator' || raw === 'sub administrator') {
     role = 'Sub-Administrator';

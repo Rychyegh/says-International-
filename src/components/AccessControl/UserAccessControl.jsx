@@ -1,6 +1,6 @@
 import { schoolGrant, allBillingClasses } from '../../lib/billingSetup';
 import BillingAllocation from '../Finance/BillingAllocation';
-import { portalLink } from '../../lib/sessionVerification';
+import { academicRoleLabel, portalLink } from '../../lib/sessionVerification';
 import { validClassTeacherSelection } from '../../lib/classTeacherCatalog';
 import SchoolPrintHeader from '../School/SchoolPrintHeader';
 import ViewportModal from '../Modal/ViewportModal';
@@ -21,9 +21,11 @@ function teacherOptions(options, role) {
     : options;
 }
 
+const roleText = role => role === 'academics' ? academicRoleLabel : role;
+
 const ROLES = [
   { value: 'admin', label: 'Head Administrator', badgeColor: '#4a1d6e', bg: '#f3e8ff', desc: 'Full institutional control and administrative governance' },
-  { value: 'academics', label: 'Academics', badgeColor: '#0f766e', bg: '#ccfbf1', desc: 'Admin dashboard, Academics, Academic Settings and Transcripts & Results only.' },
+  { value: 'academics', label: academicRoleLabel, badgeColor: '#0f766e', bg: '#ccfbf1', desc: 'Admin dashboard, Academics, Academic Settings and Transcripts & Results only.' },
   { value: 'sub_admin', label: 'Sub-Administrator', badgeColor: '#0369a1', bg: '#e0f2fe', desc: 'Operational student roster and academic task handling' },
   { value: 'accountant', label: 'Accountant', badgeColor: '#166534', bg: '#dcfce7', desc: 'Billing, fee collection, payment vouchers, and ledger' },
   { value: 'teacher', label: 'Subject Teacher', badgeColor: '#b45309', bg: '#fef3c7', desc: 'Class roster, lesson planning, grades, and attendance' },
@@ -435,7 +437,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
       }
 
       if (refreshBackendData) await refreshBackendData();
-      addAuditLog('Account Created', newUser.email, `Created account for ${newUser.fullName} with role [${newUser.role.toUpperCase()}].`);
+      addAuditLog('Account Created', newUser.email, `Created account for ${newUser.fullName} with role [${roleText(newUser.role).toUpperCase()}].`);
       setIsCreateModalOpen(false);
       setSlipUser(savedUser);
       triggerToast(`User account for ${newUser.fullName} was saved in the database. ${credentialsSmsNotice}`);
@@ -1105,7 +1107,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
                   <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 800 }}>Permission Scope / Capability</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#4a1d6e' }}>Head Admin</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#0369a1' }}>Sub-Admin</th>
-                  <th style={{ padding: '12px 16px', color: '#0f766e' }}>Academics</th>
+                  <th style={{ padding: '12px 16px', color: '#0f766e' }}>{academicRoleLabel}</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#166534' }}>Accountant</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#b45309' }}>Subject Teacher</th>
                   <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#4338ca' }}>Student</th>
@@ -1453,7 +1455,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
               <div style={{ padding: 12, background: '#f8fafc', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
                 <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-color)' }}>{resetPassUser.fullName}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{resetPassUser.email}</div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#4a1d6e', marginTop: 4 }}>Role: {resetPassUser.role.toUpperCase()}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#4a1d6e', marginTop: 4 }}>Role: {roleText(resetPassUser.role).toUpperCase()}</div>
               </div>
 
               <div>
@@ -1660,7 +1662,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                   <span style={{ color: 'var(--text-muted)' }}>Assigned Role:</span>
-                  <span style={{ fontWeight: 800, color: '#4a1d6e', textTransform: 'uppercase' }}>{slipUser.role}</span>
+                  <span style={{ fontWeight: 800, color: '#4a1d6e', textTransform: 'uppercase' }}>{roleText(slipUser.role)}</span>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
@@ -1702,7 +1704,7 @@ export default function UserAccessControl({ adminRole = 'head_admin' }) {
                 <button
                   type="button"
                   onClick={() => {
-                    const text = `REMALJ CAREWELL ACCESS CREDENTIALS\nName: ${slipUser.fullName}\nRole: ${slipUser.role.toUpperCase()}\nLogin: ${slipUser.email}\nPassword: ${slipUser.password || 'Stored in the database'}${slipUser.passcode ? `\nClass Teacher Passcode: ${slipUser.passcode}` : ''}\nStaff ID: ${slipUser.staffId || ''}\nPortal: ${portalLink(slipUser.role)}`;
+                    const text = `REMALJ CAREWELL ACCESS CREDENTIALS\nName: ${slipUser.fullName}\nRole: ${roleText(slipUser.role).toUpperCase()}\nLogin: ${slipUser.email}\nPassword: ${slipUser.password || 'Stored in the database'}${slipUser.passcode ? `\nClass Teacher Passcode: ${slipUser.passcode}` : ''}\nStaff ID: ${slipUser.staffId || ''}\nPortal: ${portalLink(slipUser.role)}`;
                     copyToClipboard(text, 'slip-full');
                   }}
                   style={{
