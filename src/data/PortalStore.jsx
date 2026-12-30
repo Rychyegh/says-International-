@@ -3598,7 +3598,7 @@ export function PortalDataProvider({ children, enabled = false }) {
         paymentDate: (feeRecord.paidAmount || 0) > 0 ? (feeRecord.paymentDate || new Date().toISOString().split('T')[0]) : null,
       }, ...(current.studentFees || [])],
     })),
-    postAcademicBill: async ({ studentId, studentName, classLevel, items, totalAmount, term, academicYear, dueDate, targetStudents: requestedStudents, individual = false, expectedCatalogueVersion } = {}) => {
+    postAcademicBill: async ({ studentId, studentName, classLevel, items, totalAmount, term, academicYear, dueDate, targetStudents: requestedStudents, selectedServices = [], individual = false, expectedCatalogueVersion } = {}) => {
       const current = dataRef.current || {};
       const amountToPost = Number(totalAmount) || 0;
       let targetStudents = [];
@@ -3624,7 +3624,7 @@ export function PortalDataProvider({ children, enabled = false }) {
           throw new Error('Check the selected learner before posting a customised bill.');
         }
         persistResult = await api.persistPostedAcademicBills({
-          individual, expectedCatalogueVersion,
+          individual, selectedServices, expectedCatalogueVersion,
           students: targetStudents.map(student => {
             const period = billingPeriod(student, current.semesterRegistrations, current.applications, settings);
             return { ...student, billingAcademicYear: academicYear || period.academicYear, billingTerm: term || period.term };

@@ -1,7 +1,7 @@
 import { billingError, billingQuery, changed, duplicate, periodAccounts, preparedInvoice, verifiedSchedule } from '../lib/billingChecks.js';
 import { coversClass, rateProblem } from '../lib/billingSetup.js';
 import { bulkPayload, staffPairs } from '../lib/examAllocation.js';
-import { resolveBillCatalogue } from '../lib/billCatalogue.js';
+import { resolveBillCatalogue, selectedBillServices } from '../lib/billCatalogue.js';
 import { classTeacherCatalog } from '../lib/classTeacherCatalog.js';
 import { readAll } from '../lib/readAll.js';
 import { catalogNames } from '../lib/catalogNames.js';
@@ -2365,7 +2365,8 @@ export const api = {
       const arrears = Number(account.arrears_brought_forward ?? account.arrearsBroughtForward ?? bill.arrears_brought_forward ?? 0);
       const discount = Number(account.scholarship_discount ?? account.scholarshipDiscount ?? bill.scholarship_discount ?? 0);
       if (![arrears,discount].every(n=>Number.isFinite(n) && n>=0)) throw new Error('Verify arrears and scholarship discount.');
-      return await sendStudentBill(bill,query,items,arrears,discount,account);
+      const services = selectedBillServices(snapshot.feeSchedule[key], context?.selectedServices || [], items);
+      return await sendStudentBill(bill,query,items,arrears,discount,account,services);
     } finally { postingBills.delete(scope); }
   },
 
@@ -2389,6 +2390,7 @@ export const api = {
     dueDate,
     expectedCatalogueVersion,
     individual = false,
+    selectedServices = [],
     useBatch = false,
     classSection,
     excludeStudentIds = [],
@@ -2405,6 +2407,7 @@ export const api = {
       return result;
     }
 
+    if (selectedServices.length && !individual) throw new Error('Optional fees require a single student bill.');
     if (individual && (useBatch || students.length !== 1)) throw new Error('A customised bill requires exactly one learner.');
     if (useBatch && classLevel) {
       try {
@@ -2454,7 +2457,7 @@ export const api = {
       unique.set(id,{student,query,id});
     }
     if (!unique.size) throw new Error('No matching student was found to post this bill.');
-    const context = {periods:new Map(), expectedCatalogueVersion, individual};
+    const context = {periods:new Map(), expectedCatalogueVersion, individual, selectedServices};
     const scopes = new Map([...unique.values()].map(({query})=>[JSON.stringify(query),query]));
     await Promise.all([...scopes.values()].map(async query=>{
       const {snapshot} = await billingRecords(query,context);
@@ -2648,9 +2651,9 @@ function verifiedItems(snapshot,key,items,individual = false) {
   return lines;
 }
 
-async function sendStudentBill(bill,query,items,arrears,discount,account) {
+async function sendStudentBill(bill,query,items,arrears,discount,account,services = []) {
   const split = splitBillItemsForStudentLedger(items);
-  const base = split.tuition_fee + split.stationery_fee;
+  const base = split.tuition_fee + split.stationery_fee + services.reduce((sum,item)=>sum+item.amount,0);
   const total = Math.round((base + arrears - discount)*100)/100;
   if (!(total>0) || Math.round(Number(bill.total_amount ?? bill.totalAmount ?? base)*100)!==Math.round(base*100) ||
       Math.round(Number(bill.total_payable ?? total)*100)!==Math.round(total*100))
@@ -2659,7 +2662,11 @@ async function sendStudentBill(bill,query,items,arrears,discount,account) {
   if (!due) throw new Error('Enter the verified bill due date.');
   const payload = {
     ...query, ...split,
-    items_breakdown:items.map(({serviceId,...row})=>({...row,catalog_item_id:serviceId,is_optional:false})),
+    optional_services:services,
+    items_breakdown:[
+      ...items.map(({serviceId,...row})=>({...row,catalog_item_id:serviceId,is_optional:false})),
+      ...services.map(({service_id,name,amount})=>({catalog_item_id:service_id,service_id,details:name,amount,is_optional:true,selected:true})),
+    ],
     arrears_brought_forward:arrears, scholarship_discount:discount, total_payable:total,
     billed_by:getUserFullName() || bill.billed_by || bill.billedBy,
     ...(due && {due_date:String(due).slice(0,10)}),

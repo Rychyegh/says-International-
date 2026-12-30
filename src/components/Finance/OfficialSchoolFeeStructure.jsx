@@ -1,3 +1,4 @@
+import { selectedBillServices } from '../../lib/billCatalogue';
 import {useBillReadiness} from './useBillReadiness';
 import {duplicate,unassigned,preparedInvoice,schoolDueDate} from '../../lib/billingChecks';
 import {allBillingClasses, learnerBillingClass, coversClass, postingProblem, savedRateSource} from '../../lib/billingSetup';
@@ -447,6 +448,20 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
   const studentDraft = studentDraftKey && studentBillDrafts[studentDraftKey];
   const savedStudentRates = source && savedRates[source];
   const activeClassData = studentDraft || (studentDraftKey && savedStudentRates) || sharedClassData;
+  const [optionalSelections, setOptionalSelections] = useState({});
+  const selectedServices = studentDraftKey ? optionalSelections[studentDraftKey] || [] : [];
+  const toggleService = row => setOptionalSelections(current => {
+    const selected = current[studentDraftKey] || [];
+    const next = selected.some(item=>item.id===row.id)
+      ? selected.filter(item=>item.id!==row.id)
+      : [...selected, {id:row.id, details:row.details, amount:row.amount}];
+    return {...current, [studentDraftKey]:next};
+  });
+  let optionalIssue = '';
+  if (selectedServices.length && savedStudentRates) {
+    try { selectedBillServices(savedStudentRates,selectedServices,activeClassData.baseBill); }
+    catch (error) { optionalIssue = error.message; }
+  }
   const restoreStudentFees = () => setStudentBillDrafts(current => {
     const next = {...current};
     delete next[studentDraftKey];
@@ -469,7 +484,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
   const checkTargets = (targets,rates,individual,requested=selectedClassKey) => setupIssue || readiness.issue || postingProblem(setup.snapshot,targets,periodForStudent,requested,rates,individual,setup.allocation) ||
     (!dueDate ? missingDueDate : '');
   const bulkIssue = checkTargets(includedWholeClassForPrint,sharedClassData,false);
-  const singleIssue = preparingStudentBill ? checkTargets([preparingStudentBill],activeClassData,!!studentBillDrafts[studentDraftKey]) : '';
+  const singleIssue = preparingStudentBill ? optionalIssue || checkTargets([preparingStudentBill],activeClassData,!!studentBillDrafts[studentDraftKey]) : '';
   const currentIssue = studentDraftKey ? singleIssue : bulkIssue;
   const advancedBlocked = !!readiness.issue || !!setupIssue || !setup.snapshot?.version ||
     !!postingProblem(setup.snapshot,[{level:baseClassKey,classSection:selectedClassKey}],()=>period,
@@ -482,8 +497,8 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
 
   const postIncludedBills = async options => {
     if (postingLock.current) return;
-    const individual = !!studentDraft && options.targetStudents.length === 1 && options.targetStudents[0] === preparingStudentBill && !!options.studentId;
-    const issue = checkTargets(options.targetStudents,{baseBill:options.items},individual,options.classLevel);
+    const individual = (!!studentDraft || !!options.selectedServices?.length) && options.targetStudents.length === 1 && options.targetStudents[0] === preparingStudentBill && !!options.studentId;
+    const issue = (options.selectedServices?.length && optionalIssue) || checkTargets(options.targetStudents,{baseBill:options.items},individual,options.classLevel);
     if (issue) { alert(issue); return; }
     postingLock.current=true;
     setPosting(true);
@@ -525,12 +540,13 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
 
     const optionalItemsToPost = []; // Add optional services later on the individual saved invoice.
     const allItemsToPost = sharedClassData.baseBill || [];
-    const totalToPost = allItemsToPost.reduce((acc, i) => acc + Number(i.amount || 0), 0);
+    const totalToPost = [...allItemsToPost,...optionalItemsToPost].reduce((acc, i) => acc + Number(i.amount || 0), 0);
 
     const persist = await postIncludedBills({
       targetStudents: studentsToBill,
       classLevel: selectedSubLevel,
       items: allItemsToPost,
+      selectedServices: optionalItemsToPost,
       totalAmount: totalToPost,
     });
     if (!persist) return;
@@ -564,9 +580,9 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       return;
     }
 
-    const optionalItemsToPost = []; // Add optional services later on the individual saved invoice.
-    const allItemsToPost = [...baseBillItems, ...optionalItemsToPost];
-    const totalToPost = allItemsToPost.reduce((acc, i) => acc + Number(i.amount || 0), 0);
+    const optionalItemsToPost = selectedServices;
+    const allItemsToPost = baseBillItems;
+    const totalToPost = [...allItemsToPost,...optionalItemsToPost].reduce((acc, i) => acc + Number(i.amount || 0), 0);
 
     const sFullName = getStudentFullName(studentToUse);
 
@@ -576,6 +592,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       targetStudents: [studentToUse],
       classLevel: selectedSubLevel || studentToUse.level,
       items: allItemsToPost,
+      selectedServices: optionalItemsToPost,
       totalAmount: totalToPost,
     });
     if (!persist) return;
@@ -598,10 +615,11 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
     setTimeout(() => setSuccessMsg(''), 7000);
   };
 
-  const [optionalSelections, setOptionalSelections] = useState({});
-  const selectionScope = `${selectedClassKey}:${preparingStudentBill?.studentId || preparingStudentBill?.id || 'class'}`;
   const baseBillItems = activeClassData.baseBill || [];
   const optionalBillItems = useMemo(() => {
+    if (studentDraftKey) return (savedStudentRates?.optionalBills || []).map(row=>({
+      ...row, enabled:selectedServices.some(item=>item.id===row.id)
+    }));
     const raw = activeClassData.optionalBills || [];
     // Match current class in stationerySchedule
     const matchedStationery = stationerySchedule.find(s => {
@@ -618,7 +636,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
     });
 
     return raw.map(source => {
-      const opt = {...source, enabled: (optionalSelections[selectionScope] || []).includes(source.id)};
+      const opt = {...source, enabled:false};
       if (opt.id === 'opt_stationery' && matchedStationery) {
         const countStr = matchedStationery.itemsCount ? ` (${matchedStationery.itemsCount} items)` : '';
         return {
@@ -631,7 +649,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       }
       return opt;
     });
-  }, [activeClassData, selectedSubLevel, stationerySchedule, optionalSelections, selectionScope]);
+  }, [activeClassData, selectedSubLevel, stationerySchedule, studentDraftKey, savedStudentRates, selectedServices]);
 
   const totalBase = money(baseBillItems.reduce((acc, item) => acc + money(item.amount), 0));
   const totalOptionalActive = 0; // Initial ledger charges are compulsory only.
@@ -865,14 +883,15 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
   const extraCheck = useBillReadiness(period.academicYear,period.term,
     advanced ? [...new Set(advanced.targetStudentsList.map(learnerBillingClass))] : [],
     advanced?.studentToUse?.studentUuid || advanced?.studentToUse?.id,setup.snapshot,!!advanced);
-  const advancedIssue = advanced && (extraCheck.issue || checkTargets(advanced.targetStudentsList,advanced.postingRates,
+  const advancedServices = advanced && postTargetScope==='student' && advanced.studentToUse===preparingStudentBill ? selectedServices : [];
+  const advancedIssue = advanced && ((advancedServices.length && optionalIssue) || extraCheck.issue || checkTargets(advanced.targetStudentsList,advanced.postingRates,
     postTargetScope==='student' && advanced.studentToUse===preparingStudentBill && !!studentBillDrafts[studentDraftKey]));
   const handlePostBillToLedger = async () => {
     const {studentToUse,scopeLabel,targetStudentsList,postingRates} = advanced;
-    const optionalItemsToPost = []; // Add optional services later on the individual saved invoice.
+    const optionalItemsToPost = advancedServices;
 
     const allItemsToPost = postingRates.baseBill || [];
-    const totalToPost = allItemsToPost.reduce((acc, i) => acc + Number(i.amount || 0), 0);
+    const totalToPost = [...allItemsToPost,...optionalItemsToPost].reduce((acc, i) => acc + Number(i.amount || 0), 0);
 
     const persist = await postIncludedBills({
       studentId: postTargetScope === 'student' ? studentToUse?.studentId || studentToUse?.id : null,
@@ -880,6 +899,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       targetStudents: targetStudentsList,
       classLevel: postTargetScope === 'subclass' ? selectedPostingSubClass : postTargetScope === 'class' ? selectedPostingClass : selectedSubLevel,
       items: allItemsToPost,
+      selectedServices: optionalItemsToPost,
       totalAmount: totalToPost,
     });
     if (!persist) return;
@@ -1048,13 +1068,13 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       downloadText('saved-student-bill.csv', csvExport(['invoice','student','period','description','amount'].map(key => ({key,label:key})), rows));
       return;
     }
-    const studentOptionalItems = [];
+    const studentOptionalItems = studentSelectedOpts;
     const optionalTotal = studentOptionalItems.reduce((acc, o) => acc + money(o.amount), 0);
     const grandTotal = money(totalBase + optionalTotal);
 
     const feeAccount = { billedAmount: 0, paidAmount: 0, balance: 0, status: 'Preview only · No invoice posted' };
 
-    let csv = `REMALJ CAREWELL INSPIRATIONAL SCHOOL - COMPULSORY BILL PREVIEW\n`;
+    let csv = `REMALJ CAREWELL INSPIRATIONAL SCHOOL - INDIVIDUAL BILL PREVIEW\n`;
     csv += `Student Name,${getStudentFullName(student)}\n`;
     csv += `Student ID,${student.studentId}\n`;
     csv += `Class Level,${activeCategoryObj.name} - ${selectedSubLevel}\n`;
@@ -1068,7 +1088,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
 
     csv += `Section 2: Optional Fee Components (Motivation, Bus, Feeding, Stationery, Pick Up Card),Amount (GHS)\n`;
     studentOptionalItems.forEach(item => {
-      csv += `"[OPTIONAL] ${item.details} (${item.label})",${Number(item.amount).toFixed(2)}\n`;
+      csv += `"[OPTIONAL] ${item.details} (${item.label || item.details})",${Number(item.amount).toFixed(2)}\n`;
     });
     csv += `"OPTIONAL BILLS SUBTOTAL",${optionalTotal.toFixed(2)}\n\n`;
 
@@ -1949,9 +1969,10 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
                   <div>
                     <strong>{selectedClassKey} · {billingPeriodLabel(period)}</strong>
                     <p id="single-post-status" role="status">
-                      {singleIssue || 'Ready to post compulsory fees.'}
+                      {singleIssue || (selectedServices.length ? 'Ready to post selected fees.' : 'Ready to post compulsory fees.')}
                     </p>
                   </div>
+                  {selectedServices.length > 0 && <button type="button" disabled={posting} className="btn btn-outline-green" onClick={()=>setOptionalSelections(current=>({...current,[studentDraftKey]:[]}))}>Clear optional fees</button>}
                   {studentDraft && <button type="button" disabled={posting} className="btn btn-outline-green" onClick={restoreStudentFees}>Restore all fees</button>}
                   {singleIssue && singleIssue !== missingDueDate && !posting && !setup.busy &&
                     <button type="button" className="btn btn-outline-green" onClick={setup.reload}>Refresh billing setup</button>}
@@ -2056,7 +2077,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
                 {optionalBillItems.length > 0 && (
                   <div style={{ marginBottom: 14 }}>
                     <div style={{ fontSize: 12, fontWeight: 900, color: '#0284c7', textTransform: 'uppercase', marginBottom: 6, display: 'flex', justifyContent: 'space-between' }}>
-                      <span>2. Optional Services (Motivation, Bus, Feeding, Stationery, Pick Up Card)</span>
+                      <span>2. Optional fees for this student</span>
                       <span>Subtotal: GHS {studentOptTotal.toFixed(2)}</span>
                     </div>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5, border: '1px solid #bae6fd' }}>
@@ -2069,7 +2090,14 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
                       <tbody>
                         {optionalBillItems.map((opt) => (
                           <tr key={opt.id} style={{ borderBottom: '1px solid #f0f9ff' }}>
-                            <td style={{ padding: '5px 10px', fontWeight: 600, color: '#0369a1' }}>{opt.icon} {opt.details} {opt.enabled ? '(Selected)' : '(Optional — not charged)'}</td>
+                            <td style={{ padding: '5px 10px', fontWeight: 600, color: '#0369a1' }}>
+                              <label style={{display:'flex',alignItems:'center',gap:8}}>
+                                <input className="no-print" type="checkbox" aria-label={`Include ${opt.details}`}
+                                  checked={opt.enabled} disabled={posting || setup.busy || !opt.id || !(Number(opt.amount)>0)}
+                                  onChange={()=>toggleService(opt)}/>
+                                {opt.icon} {opt.details} {opt.enabled ? '(Selected)' : '(Optional — not charged)'}
+                              </label>
+                            </td>
                             <td style={{ padding: '5px 10px', textAlign: 'right', fontWeight: 700 }}>{Number(opt.amount || 0).toFixed(2)}</td>
                           </tr>
                         ))}
@@ -3000,11 +3028,11 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 13, fontWeight: 800, color: '#166534' }}>TOTAL AMOUNT TO POST & DEBIT:</span>
                 <span style={{ fontSize: 18, fontWeight: 900, color: '#14532d' }}>
-                  GHS {advanced.postingRates.baseBill.reduce((sum,item)=>sum+Number(item.amount),0).toFixed(2)}
+                  GHS {[...advanced.postingRates.baseBill,...advancedServices].reduce((sum,item)=>sum+Number(item.amount),0).toFixed(2)}
                 </span>
               </div>
               <div style={{ fontSize: 11, color: '#15803d', marginTop: 4 }}>
-                {advanced.postingRates.baseBill.length} compulsory components from {selectedSubLevel} rates
+                {advanced.postingRates.baseBill.length} compulsory fees and {advancedServices.length} optional fees from {selectedSubLevel} rates
               </div>
             </div>
 

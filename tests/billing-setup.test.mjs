@@ -103,3 +103,15 @@ test('only a single customised invoice may omit saved fees, without altering the
   assert.equal(check(baseBill,false),'');
   assert.equal(saved.feeSchedule['Basic 1B'].baseBill.length,2);
 });
+
+test('optional services must be unique, current and explicitly selected',async()=>{
+  const {selectedBillServices}=await import('../src/lib/billCatalogue.js');
+  const bus={id:'bus',details:'Bus',amount:45,enabled:true};
+  const schedule={optionalBills:[bus]};
+  assert.deepEqual(selectedBillServices(schedule,[],[]),[]);
+  assert.equal(selectedBillServices(schedule,[bus],[])[0].amount,45);
+  assert.throws(()=>selectedBillServices(schedule,[bus,bus],[]));
+  assert.throws(()=>selectedBillServices(schedule,[bus],[{details:'BUS'}]));
+  assert.throws(()=>selectedBillServices(schedule,[{...bus,amount:30}],[]));
+  assert.throws(()=>selectedBillServices(schedule,[{...bus,id:'other'}],[]));
+});

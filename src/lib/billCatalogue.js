@@ -41,3 +41,22 @@ export function resolveBillCatalogue(snapshot, student, requestedClass, items, i
   });
   return { key, lines };
 }
+
+// Only explicit individual selections become charges. Never use the template's enabled flag.
+export function selectedBillServices(schedule, selections, compulsory) {
+  const names = new Set(compulsory.map(item => normalized(item.details)));
+  const ids = new Set(compulsory.map(item => item.serviceId || item.id));
+  return selections.map(selection => {
+    const matches = schedule.optionalBills.filter(row => row.id === selection.id);
+    const row = matches[0];
+    if (!selection.id || matches.length !== 1 || !row.details?.trim() ||
+        row.details !== selection.details || Number(row.amount) !== Number(selection.amount) ||
+        !Number.isFinite(+row.amount) || Number(row.amount) <= 0)
+      throw new Error('Optional fee changed. Refresh billing setup and review the selected services.');
+    if (names.has(normalized(row.details)) || ids.has(row.id))
+      throw new Error('This bill already includes ' + row.details + '.');
+    names.add(normalized(row.details));
+    ids.add(row.id);
+    return {service_id:row.id, name:row.details, amount:Number(row.amount), selected:true};
+  });
+}

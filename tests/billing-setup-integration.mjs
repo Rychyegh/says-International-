@@ -68,10 +68,15 @@ await page.route('**/*',async route=>{
     assert.equal(bill.class_level,'Basic 1');
     assert.equal(bill.class_section,'Basic 1A');
     assert.ok(req.headers()['idempotency-key']);
-    assert.equal(bill.items_breakdown.length,1);
+    assert.equal(bill.items_breakdown.length,fees.length ? 1 : 2);
     assert.equal(bill.items_breakdown[0].account_code,'INC');
     assert.equal(bill.items_breakdown[0].catalog_item_id,'T');
-    assert.deepEqual(bill.optional_services,[]);
+    if (!fees.length) {
+      assert.deepEqual(bill.optional_services,[{service_id:'bus',name:'Bus',amount:50,selected:true}]);
+      assert.deepEqual(bill.items_breakdown[1],{service_id:'bus',catalog_item_id:'bus',details:'Bus',amount:50,selected:true,is_optional:true});
+      assert.equal(bill.tuition_fee,321);
+      assert.equal(bill.total_payable,371);
+    } else assert.deepEqual(bill.optional_services,[]);
     assert.ok(checks.some(q=>q.student_id===bill.student_id));
     status=201;
     json={id:randomUUID(),invoice_id:randomUUID(),total_billed:bill.total_payable};
@@ -148,11 +153,21 @@ try {
   const post=button(/Post Single Bill to Ledger/);
   assert.equal(await details.getByLabel('Bill due date').inputValue(),today);
   await details.getByText('Ready to post compulsory fees.').waitFor();
+  const bus=page.getByLabel('Include Bus');
+  await bus.check();
+  await bus.uncheck();
+  await bus.check();
+  const learners=page.locator('select').filter({hasText:'Choose Student to Bill'});
+  await learners.selectOption({index:2});
+  assert.equal(await bus.isChecked(),false);
+  await learners.selectOption({index:1});
+  assert.equal(await bus.isChecked(),true);
+  await details.getByText('Ready to post selected fees.').waitFor();
   await post.click();
   await button('Done / Dismiss').click();
   await button(/Edit saved bill$/i).waitFor();
   assert.equal(fees.length,1);
-  assert.equal(fees[0].billed_amount,321);
+  assert.equal(fees[0].billed_amount,371);
   await button(/Entire Class Bill/).first().click();
   await button('Open Rates & Schedule').click();
   await button('Save class rates to database').click();
@@ -174,6 +189,7 @@ try {
   await button('Edit saved bills').click();
   await manager.getByRole('button',{name:'Refresh',exact:true}).click();
   await button(/Edit bill for/).first().click();
+  await button('Remove Bus').click();
   await button('Add optional fee').click();
   const optional=page.getByLabel('Select optional fee');
   await optional.waitFor();
