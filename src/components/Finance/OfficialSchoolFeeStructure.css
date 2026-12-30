@@ -484,3 +484,30 @@ body.print-individual-bill {
   opacity: .55;
   cursor: not-allowed !important;
 }
+
+.single-post-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  padding: 14px 22px;
+  background: #f0f9ff;
+  border-bottom: 1px solid #bae6fd;
+  color: #0f3a4b;
+  font-size: 13px;
+}
+.single-post-checks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+.single-post-checks input {
+  padding: 7px 10px;
+  border: 1px solid #64748b;
+  border-radius: 6px;
+  background: white;
+  color: #0f172a;
+}
+.single-post-checks p { margin: 3px 0 0; }
+@media print { .single-post-checks { display: none !important; } }

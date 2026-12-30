@@ -409,6 +409,8 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
   const scope = JSON.stringify([getAuthUser()?.id, period.academicYear, period.term]);
   const savedRates = setup.snapshot?.feeSchedule || {};
   const [dueDates,setDueDates] = useState({});
+  const singleDueInput = React.useRef(null);
+  const missingDueDate = 'Choose a bill due date before posting.';
   const dueDate = dueDates[scope] ?? schoolDueDate(portalData.academicSettings,period.academicYear,period.term);
   const selectedLearner = activeBillingView==='single_student' ? preparingStudentBill : null;
   const checkLevels = selectedLearner ? [selectedClassKey] :
@@ -457,8 +459,8 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
   const allocationIssue = delegated && !coversClass(setup.allocation,selectedClassKey);
   const setupIssue = !portalData.lastSyncedAt || portalData.showingCachedData || portalData.syncErrors?.settingsRes ? 'Refresh the school settings before posting.' : posting ? 'Posting bills…' : setup.busy ? 'Checking billing setup…' : setup.error ||
     (allocationIssue ? 'Ask Head Admin to allocate this billing class.' : !activeSubLevels.some(row=>row.id===selectedClassKey) ? 'Choose an active billing class.' : '');
-  const checkTargets = (targets,rates,individual,requested=selectedClassKey) => setupIssue || readiness.issue || (!dueDate && "Enter the verified bill due date.") ||
-    postingProblem(setup.snapshot,targets,periodForStudent,requested,rates,individual,setup.allocation);
+  const checkTargets = (targets,rates,individual,requested=selectedClassKey) => setupIssue || readiness.issue || postingProblem(setup.snapshot,targets,periodForStudent,requested,rates,individual,setup.allocation) ||
+    (!dueDate ? missingDueDate : '');
   const bulkIssue = checkTargets(includedWholeClassForPrint,sharedClassData,false);
   const singleIssue = preparingStudentBill ? checkTargets([preparingStudentBill],activeClassData,!!studentBillDrafts[studentDraftKey]) : '';
   const currentIssue = studentDraftKey ? singleIssue : bulkIssue;
@@ -541,6 +543,11 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
   };
 
   const handleSinglePostToLedger = async (student) => {
+    if (!dueDate) {
+      singleDueInput.current?.focus();
+      singleDueInput.current?.reportValidity();
+      return;
+    }
     const studentToUse = student || preparingStudentBill;
     if (!studentToUse) {
       alert('Please select a student to post their individual bill.');
@@ -648,6 +655,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       setPreparingStudentBill(null);
       return;
     }
+    setChosenPeriod(periodLabel(student));
     setPreparingStudentBill(student);
     setActiveBillingView('single_student');
 
@@ -1237,8 +1245,8 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       <section className="billing-setup no-print" aria-label="Billing setup">
         <strong>{selectedClassKey} · {billingPeriodLabel(period)} {setup.snapshot && '· Database version '+setup.snapshot.version}</strong>
         {delegated && <p>Assigned billing class · {setup.allocation || 'Unassigned'}</p>}
-        <label>Bill due date <input type="date" value={dueDate} disabled={posting}
-          onChange={event=>setDueDates({...dueDates,[scope]:event.target.value})}/></label>
+        {(!selectedLearner || savedIndividualBills.length > 0) && <label>Bill due date <input type="date" value={dueDate} disabled={posting}
+          onChange={event=>setDueDates({...dueDates,[scope]:event.target.value})}/></label>}
         <p role="status">{currentIssue || 'Saved compulsory rates verified.'}</p>
         <button type="button" disabled={setup.busy || posting} onClick={openRates}>Open Rates &amp; Schedule</button>
         <button type="button" disabled={setup.busy || posting} onClick={setup.reload}>Refresh billing setup</button>
@@ -1911,7 +1919,8 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
 
                   <button
                     type="button"
-                    disabled={!savedIndividualBills.length && !!singleIssue} title={savedIndividualBills.length ? undefined : singleIssue}
+                    disabled={!savedIndividualBills.length && !!singleIssue && singleIssue !== missingDueDate}
+                    aria-describedby={savedIndividualBills.length ? undefined : 'single-post-status'}
                     onClick={() => savedIndividualBills.length ? setEditingSavedBills(true) : handleSinglePostToLedger(preparingStudentBill)}
                     style={{ padding: '6px 14px', background: '#16a34a', color: '#ffffff', border: 'none', borderRadius: 6, fontWeight: 900, fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
                   >
@@ -1919,6 +1928,23 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
                   </button>
                 </div>
               </div>
+
+              {!savedIndividualBills.length && (
+                <section className="single-post-checks no-print" aria-label="Student posting details">
+                  <label>Bill due date
+                    <input ref={singleDueInput} type="date" required disabled={posting} value={dueDate}
+                      onChange={event=>setDueDates({...dueDates,[scope]:event.target.value})}/>
+                  </label>
+                  <div>
+                    <strong>{selectedClassKey} · {billingPeriodLabel(period)}</strong>
+                    <p id="single-post-status" role="status">
+                      {singleIssue || 'Ready to post compulsory fees.'}
+                    </p>
+                  </div>
+                  {singleIssue && singleIssue !== missingDueDate && !posting && !setup.busy &&
+                    <button type="button" className="btn btn-outline-green" onClick={setup.reload}>Refresh billing setup</button>}
+                </section>
+              )}
 
               {/* Printable Official Single Student Bill — same one-page layout as bulk class print */}
               {savedIndividualBills.some(preparedInvoice) && <p role="status">{duplicate}</p>}

@@ -5,7 +5,7 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE});
 const page=await browser.newPage();
 const base=process.env.TEST_BASE_URL || 'http://127.0.0.1:5184';
-const settings={feeDueDate:'2027-01-15',academicYear:'2026/2027',academicTerm:'Term 1'};
+const settings={academicYear:'2026/2027',academicTerm:'Term 1'};
 const head={id:randomUUID(),role:'head_admin'};
 const sub={id:randomUUID(),role:'sub_admin',full_name:'Synthetic Assistant',phone:'0241234567',
   email:'assistant@example.test',is_active:true,billing_all_classes:true,billing_class_supported:true};
@@ -54,7 +54,7 @@ await page.route('**/*',async route=>{
   if(path==='/finance/fees')json={studentFees:fees};
   if(path==='/finance/bills/student' && req.method()==='POST'){
     const bill=req.postDataJSON();
-    assert.equal(bill.due_date,settings.feeDueDate);
+    assert.equal(bill.due_date,'2027-01-15');
     assert.equal(bill.class_level,'Basic 1');
     assert.equal(bill.class_section,'Basic 1A');
     assert.ok(req.headers()['idempotency-key']);
@@ -120,10 +120,19 @@ try {
   ready=true;
   await button('Refresh billing setup').click();
   const verified=page.getByText('Saved compulsory rates verified.');
-  await verified.waitFor();
+  await page.getByText('Choose a bill due date before posting.').waitFor();
   await button(/Single Student Bill/).click();
   await page.locator('select').filter({hasText:'Choose Student to Bill'}).selectOption({index:1});
-  await button(/Post Single Bill to Ledger/).click();
+  const details=page.getByRole('region',{name:'Student posting details'});
+  await details.getByText('Choose a bill due date before posting.').waitFor();
+  const post=button(/Post Single Bill to Ledger/);
+  await post.click();
+  assert.equal(fees.length,0);
+  const due=details.getByLabel('Bill due date');
+  assert.ok(await due.evaluate(el=>el===document.activeElement));
+  await due.fill('2027-01-15');
+  await details.getByText('Ready to post compulsory fees.').waitFor();
+  await post.click();
   await button('Done / Dismiss').click();
   await button(/Edit saved bill$/i).waitFor();
   assert.equal(fees.length,1);
