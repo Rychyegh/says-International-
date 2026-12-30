@@ -154,8 +154,8 @@ try {
     created_by_id:head.id,version:3,billed_amount:800,paid_amount:500,balance:300,
     items_breakdown:Array.from({length:8},(_,i)=>({id:randomUUID(),details:'Charge '+i,amount:100,is_optional:i===7,account_id:randomUUID()}))};
   fees.push(historical,
-    {...historical,invoice_id:randomUUID(),student_name:'Other unpaid',paid_amount:0,balance:800,created_by_id:randomUUID()},
-    {...historical,invoice_id:randomUUID(),student_name:'Other paid',paid_amount:800,balance:0,created_by_id:null});
+    {...historical,student_id:randomUUID(),student_code:randomUUID(),invoice_id:randomUUID(),student_name:'Other unpaid',paid_amount:0,balance:800,created_by_id:randomUUID()},
+    {...historical,student_id:randomUUID(),student_code:randomUUID(),invoice_id:randomUUID(),student_name:'Other paid',paid_amount:800,balance:0,created_by_id:null});
   sub.billing_all_classes=false;
   sub.main_class='Kindergarten 1';
   await button('Edit saved bills').click();
@@ -268,6 +268,15 @@ try {
   assert.equal(fees.length,2);
   await button('Close bill manager').click();
   await page.waitForFunction(()=>window.testStore.studentFees.some(f=>f.version===2 && f.balance===327 && f.paidAmount===50));
+  await button(/Single Student Bill/).click();
+  await learners.selectOption({index:1});
+  const revised = page.locator('.saved-bill-statement').filter({hasText:'New trip'});
+  await revised.first().waitFor();
+  assert.match(await revised.first().innerText(),/AMOUNT DUE:.*327\.00/);
+  await button(/Print Whole Class Bills/).first().click();
+  const classCopy = page.locator('.class-bill-page .saved-bill-statement').filter({hasText:'New trip'});
+  await classCopy.first().waitFor();
+  assert.match(await classCopy.first().innerText(),/AMOUNT DUE:.*327\.00/);
   await open(sub);
   await button('Edit saved bills').click();
   await button(/Edit bill for/).first().click();
