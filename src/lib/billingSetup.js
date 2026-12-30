@@ -84,6 +84,7 @@ export async function saveVerifiedRates(api, snapshot, classKey, rates) {
 export function postingProblem(snapshot, targets, periodFor, requested, rates, individual, allocation) {
   if (!snapshot?.version) return 'Save a fee schedule for this period.';
   if (!targets.length) return 'Select at least one learner.';
+  if (individual && targets.length !== 1) return 'A customised bill requires exactly one learner.';
   for (const student of targets) {
     const period = periodFor(student);
     if (period.academicYear!==snapshot.academicYear || period.term!==snapshot.academicTerm)
@@ -95,9 +96,10 @@ export function postingProblem(snapshot, targets, periodFor, requested, rates, i
       const saved = snapshot.feeSchedule[key];
       const issue = rateProblem(saved);
       if (issue) return key + ' · ' + issue;
-      if (!same(saved.baseBill,rates.baseBill)) return 'Load or save the current rates for ' + key + '.';
+      const expected = individual ? saved.baseBill.filter(row => rates.baseBill.some(item => item.id === row.id)) : saved.baseBill;
+      if (!same(expected,rates.baseBill)) return 'Load or save the current rates for ' + key + '.';
       const lines = rates.baseBill.map(item=>({details:item.details,amount:Number(item.amount),serviceId:item.id}));
-      resolveBillCatalogue(snapshot,student,requested,lines);
+      resolveBillCatalogue(snapshot,student,requested,lines,individual);
       if (!lines.some(line=>line.amount>0)) return 'Enter a positive bill total.';
     } catch (error) { return error.message; }
   }

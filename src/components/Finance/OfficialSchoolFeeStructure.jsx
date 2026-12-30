@@ -444,11 +444,18 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
 
   const studentDraftKey = activeBillingView === 'single_student' && preparingStudentBill
     ? `${preparingStudentBill.id || preparingStudentBill.studentId}:${selectedClassKey}:${periodLabel(preparingStudentBill)}` : '';
-  const activeClassData = studentDraftKey ? studentBillDrafts[studentDraftKey] || sharedClassData : sharedClassData;
+  const studentDraft = studentDraftKey && studentBillDrafts[studentDraftKey];
+  const savedStudentRates = source && savedRates[source];
+  const activeClassData = studentDraft || (studentDraftKey && savedStudentRates) || sharedClassData;
+  const restoreStudentFees = () => setStudentBillDrafts(current => {
+    const next = {...current};
+    delete next[studentDraftKey];
+    return next;
+  });
   const setFeeSchedule = update => {
     if (!studentDraftKey) { setSharedFeeSchedule(update); return; }
     setStudentBillDrafts(current => {
-      const draft = current[studentDraftKey] || structuredClone(sharedClassData);
+      const draft = current[studentDraftKey] || structuredClone(activeClassData);
       const scoped = { ...feeSchedule, [selectedClassKey]: draft };
       const updated = typeof update === 'function' ? update(scoped) : update;
       return { ...current, [studentDraftKey]: updated[selectedClassKey] };
@@ -475,12 +482,13 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
 
   const postIncludedBills = async options => {
     if (postingLock.current) return;
-    const issue = checkTargets(options.targetStudents,{baseBill:options.items},!!options.studentId && !!studentBillDrafts[studentDraftKey],options.classLevel);
+    const individual = !!studentDraft && options.targetStudents.length === 1 && options.targetStudents[0] === preparingStudentBill && !!options.studentId;
+    const issue = checkTargets(options.targetStudents,{baseBill:options.items},individual,options.classLevel);
     if (issue) { alert(issue); return; }
     postingLock.current=true;
     setPosting(true);
     try {
-      return await submitIncludedBills({...options,expectedCatalogueVersion:setup.snapshot.version});
+      return await submitIncludedBills({...options,individual,expectedCatalogueVersion:setup.snapshot.version});
     } finally {
       postingLock.current=false;
       setPosting(false);
@@ -921,6 +929,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
       ...classData,
       baseBill: (classData.baseBill || []).filter((_, idx) => idx !== itemIndex),
     })));
+    if (studentDraftKey) return;
     setSuccessMsg(`🗑️ Removed fee component "${itemToRemove?.details || 'item'}" from ${selectedSubLevel} bill schedule.`);
     setTimeout(() => setSuccessMsg(''), 5000);
   };
@@ -1943,6 +1952,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
                       {singleIssue || 'Ready to post compulsory fees.'}
                     </p>
                   </div>
+                  {studentDraft && <button type="button" disabled={posting} className="btn btn-outline-green" onClick={restoreStudentFees}>Restore all fees</button>}
                   {singleIssue && singleIssue !== missingDueDate && !posting && !setup.busy &&
                     <button type="button" className="btn btn-outline-green" onClick={setup.reload}>Refresh billing setup</button>}
                 </section>
@@ -2020,6 +2030,7 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
                     <span>1. Compulsory Term Fees Component</span>
                     <span>Subtotal: GHS {totalBase.toFixed(2)}</span>
                   </div>
+                  <p className="no-print" style={{fontSize:12,margin:'8px 0'}}>Removing a fee changes this student’s bill only. Keep at least one positive charge.</p>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5, border: '1px solid #cbd5e1' }}>
                     <thead>
                       <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1', textAlign: 'left' }}>
@@ -2030,7 +2041,11 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
                     <tbody>
                       {baseBillItems.map((item, idx) => (
                         <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '5px 10px', fontWeight: 600 }}>{item.details}</td>
+                          <td style={{ padding: '5px 10px', fontWeight: 600 }}>{item.details}
+                            <button type="button" className="no-print" aria-label={`Remove ${item.details} from this bill`}
+                              style={{marginLeft:12,color:'#b91c1c',fontSize:12}} disabled={posting || setup.busy || !savedStudentRates || !baseBillItems.some((line,index)=>index!==idx && Number(line.amount)>0)}
+                              onClick={()=>handleRemoveFeeItem(idx)}>Remove</button>
+                          </td>
                           <td style={{ padding: '5px 10px', textAlign: 'right', fontWeight: 700 }}>{Number(item.amount || 0).toFixed(2)}</td>
                         </tr>
                       ))}
@@ -2985,11 +3000,11 @@ export default function OfficialSchoolFeeStructure({ onOpenSimsModal, adminRole 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 13, fontWeight: 800, color: '#166534' }}>TOTAL AMOUNT TO POST & DEBIT:</span>
                 <span style={{ fontSize: 18, fontWeight: 900, color: '#14532d' }}>
-                  GHS {classBillPerStudent.toFixed(2)}
+                  GHS {advanced.postingRates.baseBill.reduce((sum,item)=>sum+Number(item.amount),0).toFixed(2)}
                 </span>
               </div>
               <div style={{ fontSize: 11, color: '#15803d', marginTop: 4 }}>
-                {baseBillItems.length} compulsory components + {optionalBillItems.filter(o => o.enabled).length} optional components from {selectedSubLevel} rates
+                {advanced.postingRates.baseBill.length} compulsory components from {selectedSubLevel} rates
               </div>
             </div>
 

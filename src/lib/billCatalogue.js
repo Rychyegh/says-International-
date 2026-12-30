@@ -18,12 +18,13 @@ export function billCatalogueClass(snapshot, student, requestedClass) {
   return key;
 }
 
-export function resolveBillCatalogue(snapshot, student, requestedClass, items) {
+export function resolveBillCatalogue(snapshot, student, requestedClass, items, individual = false) {
   const key = billCatalogueClass(snapshot, student, requestedClass);
   const period = snapshot.academicYear + ' ' + snapshot.academicTerm;
   const catalog = snapshot.feeSchedule[key].baseBill;
   const used = new Set();
-  if (items.length !== catalog.length) throw new Error('Review all compulsory items in Rates & Schedule.');
+  if (individual && (!items.length || items.some(item => !item.serviceId))) throw new Error('Select at least one saved compulsory fee.');
+  if (!individual && items.length !== catalog.length) throw new Error('Review all compulsory items in Rates & Schedule.');
   const lines = items.map(item => {
     const matches = catalog.filter(row => item.serviceId ? row.id === item.serviceId :
       normalized(row.details) === normalized(item.details));

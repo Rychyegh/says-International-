@@ -2361,7 +2361,7 @@ export const api = {
       if (matches.length>1) throw new Error('Reconcile multiple student accounts before posting.');
       const account = matches[0] || {};
       const key = await checkSchedule(snapshot,query);
-      const items = verifiedItems(snapshot,key,bill.items);
+      const items = verifiedItems(snapshot,key,bill.items,context?.individual);
       const arrears = Number(account.arrears_brought_forward ?? account.arrearsBroughtForward ?? bill.arrears_brought_forward ?? 0);
       const discount = Number(account.scholarship_discount ?? account.scholarshipDiscount ?? bill.scholarship_discount ?? 0);
       if (![arrears,discount].every(n=>Number.isFinite(n) && n>=0)) throw new Error('Verify arrears and scholarship discount.');
@@ -2388,6 +2388,7 @@ export const api = {
     billedBy,
     dueDate,
     expectedCatalogueVersion,
+    individual = false,
     useBatch = false,
     classSection,
     excludeStudentIds = [],
@@ -2404,6 +2405,7 @@ export const api = {
       return result;
     }
 
+    if (individual && (useBatch || students.length !== 1)) throw new Error('A customised bill requires exactly one learner.');
     if (useBatch && classLevel) {
       try {
         const batch = await api.postClassBillsBatch({
@@ -2452,11 +2454,11 @@ export const api = {
       unique.set(id,{student,query,id});
     }
     if (!unique.size) throw new Error('No matching student was found to post this bill.');
-    const context = {periods:new Map(), expectedCatalogueVersion};
+    const context = {periods:new Map(), expectedCatalogueVersion, individual};
     const scopes = new Map([...unique.values()].map(({query})=>[JSON.stringify(query),query]));
     await Promise.all([...scopes.values()].map(async query=>{
       const {snapshot} = await billingRecords(query,context);
-      verifiedItems(snapshot,await checkSchedule(snapshot,query),items);
+      verifiedItems(snapshot,await checkSchedule(snapshot,query),items,individual);
     }));
     const outcomes = await runInChunks([...unique.values()], async ({student,query,id})=>{
       try {
@@ -2641,8 +2643,8 @@ async function checkSchedule(snapshot,query) {
   return key;
 }
 
-function verifiedItems(snapshot,key,items) {
-  const {lines} = resolveBillCatalogue(snapshot,{level:key},key,sanitizePostedBillItems(items));
+function verifiedItems(snapshot,key,items,individual = false) {
+  const {lines} = resolveBillCatalogue(snapshot,{level:key},key,sanitizePostedBillItems(items),individual);
   return lines;
 }
 

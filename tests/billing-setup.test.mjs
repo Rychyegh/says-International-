@@ -87,3 +87,19 @@ test('auto-fill the term deadline or today in Ghana when no valid deadline appli
   assert.equal(date({...settings,academicTerm:'Term 2'}),'2027-01-01');
   assert.equal(date({...settings,feeDueDate:'2027-02-30'}),'2027-01-01');
 });
+
+test('only a single customised invoice may omit saved fees, without altering the class',()=>{
+  const baseBill=[...rates.baseBill,{details:'Card',amount:125,id:'card',accountCode:'INC'}];
+  const saved={...snapshot,feeSchedule:{'Basic 1B':{baseBill}}};
+  const student={level:'Basic 1',classSection:'B'};
+  const check=(lines,individual=true,targets=[student])=>postingProblem(saved,targets,
+    ()=>({academicYear:snapshot.academicYear,term:'Term 1'}),'Basic 1B',{baseBill:lines},individual,'Basic 1');
+  assert.equal(check([baseBill[1]]),'');
+  assert.ok(check([baseBill[1]],false));
+  assert.ok(check([baseBill[1]],true,[student,student]));
+  assert.ok(check([{...baseBill[1],amount:50}]));
+  assert.ok(check([baseBill[1],baseBill[1]]));
+  assert.ok(check([]));
+  assert.equal(check(baseBill,false),'');
+  assert.equal(saved.feeSchedule['Basic 1B'].baseBill.length,2);
+});
